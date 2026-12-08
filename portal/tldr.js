@@ -326,12 +326,54 @@
           </section>`).join('')}
         </div>
       </div>`;
+    shown = -1;
     show(indexOf(section), false);
   }
 
+  const reduce = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const EASE = 'cubic-bezier(0.16, 1, 0.3, 1)';
+  let shown = -1;
+  // The new slide's parts arrive from the side you are moving toward.
+  function enter(slide, dir) {
+    const inner = slide.querySelector('.tldr-slide__inner');
+    const parts = [inner.querySelector('.tldr-slide__head'), ...inner.querySelectorAll('.tldr-slide__body > *'), inner.querySelector('.tldr-slide__foot')].filter(Boolean);
+    const still = reduce();
+    parts.forEach((el, k) => {
+      el.getAnimations().forEach(a => a.cancel());
+      el.animate(still ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 0, transform: `translateX(${dir * 32}px)` }, { opacity: 1, transform: 'none' }],
+        { duration: still ? 200 : 480, delay: Math.min(k * 60, 240), easing: EASE, fill: 'backwards' });
+    });
+  }
+  // The loop draws itself: ring first, then each step in order, then the recovery detour.
+  function drawLoop(svgEl) {
+    if (reduce()) return;
+    const fade = (els, delay, step = 0) => els.forEach((el, k) => {
+      el.getAnimations().forEach(a => a.cancel());
+      el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 360, delay: delay + k * step, easing: EASE, fill: 'backwards' });
+    });
+    const ring = svgEl.querySelector('.ring');
+    if (ring) {
+      const len = 2 * Math.PI * ring.r.baseVal.value;
+      ring.getAnimations().forEach(a => a.cancel());
+      ring.animate([{ strokeDasharray: `0 ${len}` }, { strokeDasharray: `${len} ${len}` }], { duration: 900, easing: 'cubic-bezier(0.65, 0, 0.35, 1)' });
+    }
+    fade([...svgEl.querySelectorAll('.node:not(.is-recovery)')], 150, 110);
+    fade([...svgEl.querySelectorAll('.chev')], 300, 70);
+    fade([...svgEl.querySelectorAll('.center')], 700);
+    fade([...svgEl.querySelectorAll('.is-recovery, .detour, .edge')], 950);
+  }
+
   function show(i, focus = true) {
+    const from = shown;
+    shown = i;
     cur = i;
     $main.querySelectorAll('.tldr-slide').forEach((el, j) => { el.hidden = j !== i; });
+    const slide = $main.querySelectorAll('.tldr-slide')[i];
+    if (slide) {
+      if (from !== -1 && from !== i) enter(slide, i > from ? 1 : -1);
+      const loop = slide.querySelector('.tldr-loop');
+      if (loop) drawLoop(loop);
+    }
     $main.querySelectorAll('.tldr-tabs a').forEach((a, j) => {
       a.classList.toggle('is-active', j === i);
       if (j === i) a.setAttribute('aria-current', 'step'); else a.removeAttribute('aria-current');

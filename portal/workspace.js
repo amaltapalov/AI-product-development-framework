@@ -33,8 +33,8 @@
     }
     return out;
   }
-  const anchorOf = (re) => { const l = tplLines.find(x => /^### /.test(x) && re.test(plain(x.slice(4)))); return l ? slugify(plain(l.slice(4)).replace(/:$/, '')) : ''; };
-  const ANCHOR = { canvas: anchorOf(/^AI Use Case Canvas/i), eval: anchorOf(/^Evaluation sheet/i) };
+  const EVAL_RULE = 'A case passes only when every criterion passes. Any critical failure blocks the release.';
+  const CRITIQUE_INTRO = 'Answer as a team during critique. Anything marked No or Unsure becomes a follow-up.';
   function findTable(pred) {
     for (const c of CHAPTERS) for (const s of c.secs) { const t = tablesIn(s.lines).find(pred); if (t) return t; }
     return null;
@@ -137,50 +137,192 @@
     const out = blank(str(p.name, 120).trim() || 'Untitled project');
     if (Number.isFinite(p.created)) out.created = p.created;
     if (Number.isFinite(p.updated)) out.updated = p.updated;
+    if (Number.isFinite(p.exported)) out.exported = p.exported;
+    const time = (e) => Number.isFinite(e.t) ? { t: e.t } : {};
     const cv = obj(p.canvas);
     for (const f of FIELDS) {
       const e = obj(cv[f.key]);
-      if (Object.keys(e).length) out.canvas[f.key] = { v: cleanValue(f.spec, e.v), agreed: e.agreed === true };
+      if (Object.keys(e).length) out.canvas[f.key] = { v: cleanValue(f.spec, e.v), agreed: e.agreed === true, ...time(e) };
     }
     out.evals = arr(p.evals, 1000).filter(e => e && typeof e === 'object').map(e => ({
       id: str(e.id, 40), cap: str(e.cap, 200), type: str(e.type, 200), input: str(e.input), expected: str(e.expected),
       c: CRITERIA.map((_, i) => ['pass', 'fail'].includes(at(e.c, i)) ? at(e.c, i) : ''),
-      crit: CRITICAL.includes(e.crit) ? e.crit : '',
+      crit: CRITICAL.includes(e.crit) ? e.crit : '', ...time(e),
     }));
     const cr = obj(p.critique);
     for (const q of QUESTIONS) {
       const k = slugify(q), e = obj(cr[k]);
-      if (Object.keys(e).length) out.critique[k] = { a: ['yes', 'no', 'unsure'].includes(e.a) ? e.a : '', note: str(e.note, 2000) };
+      if (Object.keys(e).length) out.critique[k] = { a: ['yes', 'no', 'unsure'].includes(e.a) ? e.a : '', note: str(e.note, 2000), ...time(e) };
     }
     return out;
+  }
+  // Newest edit wins per canvas row, test case (by ID) and critique question.
+  function mergeProject(dst, src) {
+    let updated = 0, added = 0;
+    const same = (a, b) => JSON.stringify({ ...a, t: 0 }) === JSON.stringify({ ...b, t: 0 });
+    const take = (map, k, e) => {
+      const d = map[k];
+      if (!d) { map[k] = e; added++; } else if (!same(d, e) && (e.t || 0) > (d.t || 0)) { map[k] = e; updated++; }
+    };
+    for (const [k, e] of Object.entries(src.canvas)) take(dst.canvas, k, e);
+    for (const [k, e] of Object.entries(src.critique)) take(dst.critique, k, e);
+    for (const e of src.evals) {
+      const i = e.id ? dst.evals.findIndex(x => x.id === e.id) : -1;
+      if (i < 0) { dst.evals.push(e); added++; } else if (!same(dst.evals[i], e) && (e.t || 0) > (dst.evals[i].t || 0)) { dst.evals[i] = e; updated++; }
+    }
+    dst.exported = Math.max(dst.exported || 0, src.exported || 0) || undefined;
+    return { updated, added };
   }
 
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const S = { active: null, projects: {} };
-  (function load() {
+  function load() {
     const raw = obj(store.get(STORE, null));
+    const keep = S.active;
+    S.projects = {};
     for (const [id, p] of Object.entries(obj(raw.projects))) {
       const clean = /^[a-z0-9]{4,40}$/.test(id) && cleanProject(p);
       if (clean) S.projects[id] = clean;
     }
     if (!Object.keys(S.projects).length) S.projects[uid()] = blank('My project');
-    S.active = S.projects[raw.active] ? raw.active : Object.keys(S.projects)[0];
-  })();
+    S.active = S.projects[keep] ? keep : S.projects[raw.active] ? raw.active : Object.keys(S.projects)[0];
+  }
+  load();
   const P = () => S.projects[S.active];
-  let saveTimer = null;
-  const persist = () => { saveTimer = null; store.set(STORE, { v: 1, active: S.active, projects: S.projects }); flash('Saved in this browser'); };
+  let saveTimer = null, saveFailed = false;
+  function persist() {
+    saveTimer = null;
+    try {
+      localStorage.setItem(STORE, JSON.stringify({ v: 1, active: S.active, projects: S.projects }));
+      saveFailed = false;
+      flash('Saved');
+    } catch {
+      saveFailed = true;
+      flash();
+    }
+  }
   function save(now) {
     P().updated = Date.now();
     clearTimeout(saveTimer);
     if (now) persist(); else saveTimer = setTimeout(persist, 300);
   }
   window.addEventListener('pagehide', () => { if (saveTimer) { clearTimeout(saveTimer); persist(); } });
-  let flashTimer = null;
-  function flash(msg) {
-    document.querySelectorAll('[data-ws-saved]').forEach(el => { el.textContent = msg; el.classList.add('is-flash'); });
-    clearTimeout(flashTimer);
-    flashTimer = setTimeout(() => document.querySelectorAll('[data-ws-saved]').forEach(el => el.classList.remove('is-flash')), 1500);
+
+  const rtf = window.Intl && Intl.RelativeTimeFormat ? new Intl.RelativeTimeFormat('en', { numeric: 'auto' }) : null;
+  function ago(t) {
+    const s = (t - Date.now()) / 1000;
+    for (const [u, n] of [['day', 86400], ['hour', 3600], ['minute', 60]]) if (Math.abs(s) >= n) return rtf ? rtf.format(Math.round(s / n), u) : new Date(t).toLocaleDateString('en');
+    return 'just now';
   }
+  function storeNote() {
+    if (saveFailed) return 'Not saved: this browser blocked storage or is full. Export a backup now.';
+    return `Only in this browser · ${P().exported ? `exported ${ago(P().exported)}` : 'not exported yet'}`;
+  }
+  let flashTimer = null;
+  // The bar text is visual only; screen readers hear just the messages worth interrupting for.
+  function announce(text) {
+    let el = document.getElementById('ws-live');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'ws-live';
+      el.className = 'visually-hidden';
+      el.setAttribute('aria-live', 'polite');
+      document.body.append(el);
+    }
+    el.textContent = '';
+    setTimeout(() => { el.textContent = text; }, 50);
+  }
+  let failAnnounced = false;
+  function flash(msg, speak) {
+    const show = (text, on) => document.querySelectorAll('[data-ws-saved]').forEach(el => {
+      el.textContent = text;
+      el.classList.toggle('is-flash', on);
+      el.classList.toggle('is-error', saveFailed);
+    });
+    clearTimeout(flashTimer);
+    if (saveFailed && !failAnnounced) announce(storeNote());
+    failAnnounced = saveFailed;
+    if (!msg || saveFailed) { show(storeNote(), false); return; }
+    if (speak) announce(msg);
+    show(msg, true);
+    flashTimer = setTimeout(() => show(storeNote(), false), 2000);
+  }
+
+  // Destructive actions run without a confirm step; a toast offers Undo instead.
+  const UNDO_KEY = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? '⌘Z' : 'Ctrl+Z';
+  let undoState = null, toastTimer = null, toastLeft = 0, toastEnds = 0;
+  function armToast(ms) {
+    clearTimeout(toastTimer);
+    toastEnds = Date.now() + ms;
+    toastTimer = setTimeout(hideToast, ms);
+  }
+  function toast(msg, undoable) {
+    let el = document.querySelector('.ws-toast');
+    if (!el) {
+      el = document.createElement('div');
+      el.className = 'ws-toast';
+      el.setAttribute('role', 'status');
+      el.addEventListener('click', (e) => { if (e.target.closest('[data-undo]')) undo(); else if (e.target.closest('[data-toast-close]')) hideToast(); });
+      // Hovering or focusing the toast holds it open, so there is time to reach Undo.
+      const hold = () => { if (!toastLeft && el.classList.contains('is-open')) { toastLeft = Math.max(toastEnds - Date.now(), 0); clearTimeout(toastTimer); } };
+      const release = () => { if (el.matches(':hover') || el.contains(document.activeElement)) return; if (toastLeft) { armToast(Math.max(toastLeft, 3000)); toastLeft = 0; } };
+      el.addEventListener('mouseenter', hold);
+      el.addEventListener('focusin', hold);
+      el.addEventListener('mouseleave', release);
+      el.addEventListener('focusout', () => setTimeout(release, 0));
+      el.addEventListener('keydown', (e) => { if (e.key === 'Escape') hideToast(); });
+      document.body.append(el);
+    }
+    el.innerHTML = `<span>${esc(msg)}</span>${undoable ? `<button type="button" class="btn btn--sm btn--ghost" data-undo aria-keyshortcuts="${UNDO_KEY === 'Ctrl+Z' ? 'Control+Z' : 'Meta+Z'}">Undo <kbd aria-hidden="true">${UNDO_KEY}</kbd></button>` : ''}<button type="button" class="btn btn--ghost btn--icon btn--xs" data-toast-close aria-label="Dismiss">${xIcon}</button>`;
+    el.classList.add('is-open');
+    if (!undoable) undoState = null;
+    toastLeft = 0;
+    armToast(undoable ? 10000 : 6000);
+  }
+  function hideToast() {
+    const el = document.querySelector('.ws-toast');
+    if (el) {
+      if (el.contains(document.activeElement)) document.getElementById('main').focus({ preventScroll: true });
+      el.classList.remove('is-open');
+    }
+    clearTimeout(toastTimer);
+    toastLeft = 0;
+    undoState = null;
+  }
+  // Cmd/Ctrl+Z undoes the last removal, except inside fields where the browser's own undo applies.
+  document.addEventListener('keydown', (e) => {
+    if (!undoState || e.key.toLowerCase() !== 'z' || e.shiftKey || e.altKey || !(e.metaKey || e.ctrlKey)) return;
+    if (/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName) || document.activeElement.isContentEditable) return;
+    e.preventDefault();
+    undo();
+  });
+  function withUndo(msg, change, after) {
+    const snap = JSON.stringify({ active: S.active, projects: S.projects });
+    if (change() === false) return;
+    undoState = snap;
+    save(true);
+    if (after) after(); else repaintAll();
+    updateCounts();
+    toast(msg, true);
+  }
+  function undo() {
+    if (!undoState) return;
+    const s = JSON.parse(undoState);
+    S.projects = s.projects;
+    S.active = s.active;
+    save(true);
+    repaintAll();
+    updateCounts();
+    hideToast();
+    flash('Restored', true);
+  }
+  window.addEventListener('storage', (e) => {
+    if (e.key !== STORE || saveTimer) return;
+    load();
+    repaintAll();
+    updateCounts();
+    flash('Updated from another tab', true);
+  });
 
   const entry = (f) => P().canvas[f.key] || (P().canvas[f.key] = { v: cleanValue(f.spec, undefined), agreed: false });
   const filled = (v) => typeof v === 'string' ? v.trim() !== '' : v === true ? true
@@ -217,9 +359,15 @@
      Shared bits
      ------------------------------------------------------------------ */
   function autosize(t) {
-    if (NATIVE_SIZE || !t.offsetParent) return;
-    t.style.height = 'auto';
-    t.style.height = t.scrollHeight + 2 + 'px';
+    autosizeAll([t]);
+  }
+  // Read every height before writing any, so a canvas repaint lays out once instead of per textarea.
+  function autosizeAll(list) {
+    if (NATIVE_SIZE) return;
+    const els = [...list].filter(t => t.offsetParent);
+    els.forEach(t => { t.style.height = 'auto'; });
+    const hs = els.map(t => t.scrollHeight);
+    els.forEach((t, i) => { t.style.height = hs[i] + 2 + 'px'; });
   }
   const ta = (path, val, label, rows = 2, ph = '') =>
     `<textarea data-p="${path}" rows="${rows}" aria-label="${esc(label)}"${ph ? ` placeholder="${esc(ph)}"` : ''}>${esc(val || '')}</textarea>`;
@@ -227,8 +375,10 @@
     `<input type="text" data-p="${path}" value="${esc(val || '')}" aria-label="${esc(label)}"${extra}>`;
   const seg = (label, path, cur, options) =>
     `<div class="seg" role="group" aria-label="${esc(label)}">${options.map(([v, t]) => `<button type="button" class="chip" data-set="${path}" data-val="${esc(v)}" aria-pressed="${cur === v}">${esc(t)}</button>`).join('')}</div>`;
+  // The column header carries the label on wide screens; the per-cell label shows when rows stack.
+  const cell = (label, control) => `<label class="ws-cell"><span class="ws-cell__label" aria-hidden="true">${esc(label)}</span>${control}</label>`;
   const STATUS = { empty: ['Empty', 'tag--outline is-muted'], draft: ['Draft', 'tag--neutral'], agreed: ['Agreed', 'tag--ok'] };
-  const statusTag = (s) => `<span class="tag ${STATUS[s][1]}" data-status>${STATUS[s][0]}</span>`;
+  const statusTag = (s) => s === 'empty' ? '<span data-status hidden></span>' : `<span class="tag ${STATUS[s][1]}" data-status>${STATUS[s][0]}</span>`;
   function progHtml(scope) {
     const fs = scope === '*' ? FIELDS : FIELDS.filter(f => f.phase === scope);
     const c = counts(fs);
@@ -237,22 +387,24 @@
   const prog = (scope) => `<span class="ws-prog" data-cv-count="${esc(scope)}">${progHtml(scope)}</span>`;
   function updateCounts() {
     document.querySelectorAll('#main [data-cv-count]').forEach(el => { el.innerHTML = progHtml(el.dataset.cvCount); });
+    document.querySelectorAll('#sidebar [data-cv-mini]').forEach(el => { const c = counts(FIELDS.filter(f => f.phase === el.dataset.cvMini)); el.textContent = `${c.agreed}/${c.n}`; });
   }
+  C.canvasPhases = () => PHASES.map(ph => ({ title: ph, ...counts(FIELDS.filter(f => f.phase === ph)) }));
 
   /* ------------------------------------------------------------------
      Project bar
      ------------------------------------------------------------------ */
-  function barHtml(compact) {
+  function barHtml() {
     const opts = Object.entries(S.projects).sort((a, b) => a[1].name.localeCompare(b[1].name))
       .map(([id, p]) => `<option value="${esc(id)}"${id === S.active ? ' selected' : ''}>${esc(p.name)}</option>`).join('');
-    const menu = (label, items) => `<details class="ws-menu"><summary class="btn btn--outline btn--sm">${label}</summary><div class="ws-menu__list" role="menu">${items.map(([a, t]) => `<button type="button" role="menuitem" data-ws="${a}">${t}</button>`).join('')}</div></details>`;
-    return `<div class="ws-bar${compact ? ' ws-bar--compact' : ''}">
+    const menu = (label, items) => `<details class="ws-menu"><summary class="btn btn--outline btn--sm">${label}</summary><div class="ws-menu__list">${items.map(([a, t]) => `<button type="button" data-ws="${a}">${t}</button>`).join('')}</div></details>`;
+    return `<div class="ws-bar">
       <label class="ws-bar__project"><span>Project</span><select data-ws="switch">${opts}</select></label>
-      ${compact ? '' : `<button type="button" class="btn btn--outline btn--sm" data-ws="new">${plusIcon} New</button>
+      <button type="button" class="btn btn--outline btn--sm" data-ws="new">${plusIcon} New</button>
       ${menu('Manage', [['rename', 'Rename'], ['duplicate', 'Duplicate'], ['delete', 'Delete']])}
       ${menu('Export', [['copy-md', 'Copy as Markdown'], ['export-md', 'Download Markdown'], ['export-json', 'Download JSON (backup)'], ['import', 'Import JSON…']])}
-      <input type="file" accept="application/json,.json" data-ws="file" hidden>`}
-      <span class="ws-saved" data-ws-saved title="Answers are stored in this browser only. Export to share or back up.">Saved in this browser</span>
+      <input type="file" accept="application/json,.json" data-ws="file" hidden>
+      <span class="ws-saved${saveFailed ? ' is-error' : ''}" data-ws-saved>${esc(storeNote())}</span>
     </div>`;
   }
 
@@ -268,7 +420,7 @@
       case 'rows': {
         const rows = v.length ? v : [s.cols.map(() => '')];
         return `<div class="ws-rows" style="--cols:${s.cols.length}"><div class="ws-rows__head" aria-hidden="true">${s.cols.map(c => `<span>${esc(c)}</span>`).join('')}<span></span></div>
-          ${rows.map((r, i) => `<div class="ws-rows__row">${s.cols.map((c, j) => ta(`v.${i}.${j}`, r[j], `${c}, row ${i + 1}`, 1, c)).join('')}${delBtn(i, 'row')}</div>`).join('')}</div>
+          ${rows.map((r, i) => `<div class="ws-rows__row">${s.cols.map((c, j) => cell(c, ta(`v.${i}.${j}`, r[j], `${c}, row ${i + 1}`, 1, c))).join('')}${delBtn(i, 'row')}</div>`).join('')}</div>
           <button type="button" class="btn btn--ghost btn--sm" data-act="add-row">${plusIcon} ${esc(s.add || 'Add row')}</button>`;
       }
       case 'lists':
@@ -285,21 +437,21 @@
       case 'metrics': {
         const rows = v.rows.length ? v.rows : [['', '']];
         return `<div class="ws-rows" style="--cols:2"><div class="ws-rows__head" aria-hidden="true"><span>Metric</span><span>Target</span><span></span></div>
-          ${rows.map((r, i) => `<div class="ws-rows__row">${inp(`v.rows.${i}.0`, r[0], `Metric ${i + 1}`, ' list="ws-metrics" placeholder="Metric"')}${inp(`v.rows.${i}.1`, r[1], `Target ${i + 1}`, ' placeholder="Target"')}${delBtn(i, 'metric')}</div>`).join('')}</div>
+          ${rows.map((r, i) => `<div class="ws-rows__row">${cell('Metric', inp(`v.rows.${i}.0`, r[0], `Metric ${i + 1}`, ' list="ws-metrics" placeholder="Metric"'))}${cell('Target', inp(`v.rows.${i}.1`, r[1], `Target ${i + 1}`, ' placeholder="Target"'))}${delBtn(i, 'metric')}</div>`).join('')}</div>
           <datalist id="ws-metrics">${METRICS.map(m => `<option value="${esc(m)}">`).join('')}</datalist>
           <button type="button" class="btn btn--ghost btn--sm" data-act="add-row">${plusIcon} Add metric</button>
           <label class="ws-sub"><span>Response-time target</span>${inp('v.rt', v.rt, 'Response-time target', ' placeholder="e.g. streaming starts within 2 s, full answer within 10 s"')}</label>`;
       }
       case 'link': {
-        const ok = safeUrl(v.url);
-        return `<div class="ws-cols" style="--cols:2"><label class="ws-sub"><span>Link</span><input type="url" data-p="v.url" value="${esc(v.url)}" placeholder="https://" aria-label="Link to behavior spec"></label>
+        const ok = safeUrl(v.url), bad = v.url.trim() && !ok, hid = `ws-url-${f.key}`;
+        return `<div class="ws-cols" style="--cols:2"><label class="ws-sub"><span>Link</span><input type="url" data-p="v.url" value="${esc(v.url)}" placeholder="https://" aria-label="Link to behavior spec"${bad ? ` aria-invalid="true" aria-describedby="${hid}"` : ''}>${bad ? `<small class="ws-error" id="${hid}">Enter the full link, starting with https://</small>` : ''}</label>
           <label class="ws-sub"><span>Version</span>${inp('v.version', v.version, 'Version')}</label></div>
           ${ok ? `<a class="link-arrow" href="${esc(ok)}" target="_blank" rel="noopener noreferrer">Open the spec ${arrow}</a>` : ''}`;
       }
       case 'computed': {
         const st = evalStats();
-        return st.total ? statsHtml(st) + `<a class="link-arrow" href="#/templates/${ANCHOR.eval}">Open the evaluation sheet ${arrow}</a>`
-          : `<p class="ws-hint">Filled in automatically from the evaluation sheet. <a href="#/templates/${ANCHOR.eval}">Add test cases</a></p>`;
+        return st.total ? statsHtml(st) + `<a class="link-arrow" href="#/templates/evaluation">Open the evaluation sheet ${arrow}</a>`
+          : `<p class="ws-hint">Filled in automatically from the evaluation sheet. <a href="#/templates/evaluation">Add test cases</a></p>`;
       }
       default:
         return ta('v', v, f.name, 2);
@@ -314,8 +466,8 @@
       </div>
       <div class="ws-field__body">${controls(f)}</div>
       <div class="ws-field__foot">
-        ${f.example ? `<details class="ws-example"><summary>Example</summary><p>${esc(f.example)}</p>${f.spec.type === 'text' ? '<button type="button" class="btn btn--ghost btn--sm" data-act="use-example">Use as a starting point</button>' : ''}</details>` : '<span></span>'}
-        <button type="button" class="btn btn--outline btn--sm" data-act="agree" aria-pressed="${e.agreed}"${st === 'empty' ? ' disabled' : ''}>${e.agreed ? tickIcon + ' Agreed' : 'Mark agreed'}</button>
+        ${f.example ? `<details class="ws-example"><summary>Example</summary><p>${esc(f.example)}</p>${f.spec.type === 'text' ? `<button type="button" class="btn btn--ghost btn--sm" data-act="use-example"${filled(e.v) ? ' hidden' : ''}>Use as a starting point</button>` : ''}</details>` : '<span></span>'}
+        <button type="button" class="btn btn--outline btn--sm" data-act="agree" aria-pressed="${e.agreed}"${st === 'empty' ? ' hidden' : ''}>${e.agreed ? tickIcon + ' Agreed' : 'Mark agreed'}</button>
       </div>
     </div>`;
   }
@@ -327,43 +479,47 @@
         <div class="seg" role="group" aria-label="Show rows owned by">${['All', ...ROLES].map(r => `<button type="button" class="chip" data-role="${esc(r)}" aria-pressed="${roleFilter === r}">${esc(r)}</button>`).join('')}</div>
         ${prog('*')}
       </div>
+      <p class="ws-filter-note" data-filter-note hidden></p>
       ${PHASES.map(ph => {
         const fs = FIELDS.filter(f => f.phase === ph), ch = fs[0].chapter;
         return `<section class="ws-phase" data-phase="${esc(ph)}">
-          <div class="ws-phase__head">${ch ? `<span class="tag tag--neutral">Phase ${ch.phase}</span>` : ''}<h4>${ch ? `<a href="#/${ch.slug}">${esc(ph)}</a>` : esc(ph)}</h4>${prog(ph)}</div>
-          ${fs.map(f => fieldCard(f, 5)).join('')}
+          <div class="ws-phase__head">${ch ? `<span class="tag tag--neutral">Phase ${ch.phase}</span>` : ''}<h3 id="ws-phase-${slugify(ph)}">${ch ? `<a href="#/${ch.slug}">${esc(ph)}</a>` : esc(ph)}</h3>${prog(ph)}</div>
+          ${fs.map(f => fieldCard(f, 4)).join('')}
         </section>`;
       }).join('')}`;
   }
   function applyFilter(root) {
     root.querySelectorAll('.ws-field').forEach(el => { el.hidden = roleFilter !== 'All' && el.dataset.owner !== roleFilter; });
     root.querySelectorAll('.ws-phase').forEach(sec => { sec.hidden = ![...sec.querySelectorAll('.ws-field')].some(el => !el.hidden); });
-    root.querySelectorAll('textarea').forEach(autosize);
+    // A remembered filter must say so, or rows look missing on the next visit.
+    const note = root.querySelector('[data-filter-note]');
+    if (note) {
+      const n = FIELDS.filter(f => f.owner === roleFilter).length;
+      note.hidden = roleFilter === 'All';
+      note.innerHTML = roleFilter === 'All' ? '' : `Showing the ${n} of ${FIELDS.length} rows that ${esc(roleFilter)} owns. <button type="button" class="btn btn--ghost btn--sm" data-role="All">Show all rows</button>`;
+    }
+    autosizeAll(root.querySelectorAll('textarea'));
   }
-  function inlineHtml(phase) {
-    const fs = FIELDS.filter(f => f.phase.toLowerCase() === phase.toLowerCase());
-    return `<div class="ws-inline__head">
-        <div><span class="tag tag--neutral">AI Use Case Canvas</span><h3 class="ws-inline__title">Your canvas · ${esc(fs[0].phase)}</h3>
-        <p>The rows this phase fills in. Answers are saved to the project below and appear in the full canvas.</p></div>
-        <a class="link-arrow" href="#/templates/${ANCHOR.canvas}">Full canvas ${arrow}</a>
-      </div>
-      <div class="ws-inline__bar">${barHtml(true)}${prog(fs[0].phase)}</div>
-      ${fs.map(f => fieldCard(f, 4)).join('')}`;
-  }
+  // Replacing a focused input fires change/blur, which would re-enter this mid-replace.
+  let repainting = false;
   function repaintField(f, focusEl) {
+    if (repainting) return;
+    repainting = true;
     const want = focusEl && ['act', 'set', 'val', 'i'].filter(k => focusEl.dataset[k] != null).map(k => `[data-${k}="${CSS.escape(focusEl.dataset[k])}"]`).join('');
     document.querySelectorAll(`#main .ws-field[data-key="${f.key}"]`).forEach(card => {
+      if (!card.isConnected) return;
       const tmp = document.createElement('div');
-      tmp.innerHTML = fieldCard(f, +card.dataset.level || 5);
+      tmp.innerHTML = fieldCard(f, +card.dataset.level || 4);
       const n = tmp.firstElementChild;
       n.hidden = card.hidden;
       const open = card.querySelector('.ws-example[open]');
       if (open) n.querySelector('.ws-example').open = true;
       card.replaceWith(n);
-      n.querySelectorAll('textarea').forEach(autosize);
+      autosizeAll(n.querySelectorAll('textarea'));
       const target = want && n.querySelector(want);
       if (target && !target.disabled) target.focus();
     });
+    repainting = false;
   }
   function updateFieldStatus(card, f) {
     const st = statusOf(f);
@@ -371,12 +527,15 @@
     const btn = card.querySelector('[data-act="agree"]');
     if (!btn) return;
     const on = entry(f).agreed;
-    btn.disabled = st === 'empty';
+    btn.hidden = st === 'empty';
     btn.setAttribute('aria-pressed', String(on));
     btn.innerHTML = on ? tickIcon + ' Agreed' : 'Mark agreed';
+    const use = card.querySelector('[data-act="use-example"]');
+    if (use) use.hidden = filled(entry(f).v);
   }
   function fieldChanged(f, card) {
     const e = entry(f);
+    e.t = Date.now();
     if (f.spec.type !== 'computed' && !filled(e.v)) e.agreed = false;
     save();
     if (card && card.isConnected) updateFieldStatus(card, f);
@@ -406,7 +565,10 @@
   }
   function statsHtml(st) {
     const v = verdict(st);
-    const why = st.threshold > 90 ? 'Raised because the AI takes actions or serves patients' : 'Set by the extra checks in the canvas';
+    const answered = EXTRA && EXTRA.spec.type === 'yesno' && EXTRA.spec.items.every((_, i) => extraYes()[i]);
+    const why = st.threshold > 90 ? 'Raised because the AI takes actions or serves patients'
+      : answered ? 'Set by the extra checks in the canvas'
+      : `Default. <a href="#/templates/canvas/${slugify(EXTRA ? EXTRA.phase : '')}">Answer the extra checks</a> to confirm it`;
     return `<div class="ws-stats">
       <div><b>${st.rate == null ? '–' : st.rate + '%'}</b><span>Pass rate · ${st.scored} of ${st.total} scored</span></div>
       <div><b>${st.crit}</b><span>Critical failures</span></div>
@@ -430,13 +592,13 @@
     const opt = (v, t, cur) => `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(t)}</option>`;
     return `<tr data-case="${i}">
       <td><input class="ws-id" data-e="id" value="${esc(e.id)}" aria-label="Case ID"></td>
+      <td data-result>${resultTag(resultOf(e))}</td>
       <td><input data-e="cap" list="ws-caps" value="${esc(e.cap)}" aria-label="Capability, ${esc(n)}"></td>
       <td><select data-e="type" aria-label="Case type, ${esc(n)}">${opt('', 'Choose…', e.type)}${types.map(t => opt(t, t, e.type)).join('')}</select></td>
       <td><textarea data-e="input" rows="2" aria-label="User input, ${esc(n)}">${esc(e.input)}</textarea></td>
       <td><textarea data-e="expected" rows="2" aria-label="Expected behavior, ${esc(n)}">${esc(e.expected)}</textarea></td>
       ${CRITERIA.map((c, j) => `<td class="c"><select class="ws-score" data-e="c.${j}" data-score="${e.c[j]}" aria-label="${esc(c)}, ${esc(n)}">${opt('', '–', e.c[j])}${opt('pass', 'Pass', e.c[j])}${opt('fail', 'Fail', e.c[j])}</select></td>`).join('')}
       <td><select class="ws-crit" data-e="crit" data-score="${e.crit ? 'fail' : ''}" aria-label="Critical failure, ${esc(n)}">${opt('', 'None', e.crit)}${CRITICAL.map(t => opt(t, t, e.crit)).join('')}</select></td>
-      <td data-result>${resultTag(resultOf(e))}</td>
       <td><button type="button" class="btn btn--ghost btn--icon btn--xs" data-act="del-case" aria-label="Remove ${esc(n)}">${xIcon}</button></td>
     </tr>`;
   }
@@ -457,14 +619,15 @@
     return `<details class="ws-cov"${gaps ? ' open' : ''}><summary>Coverage: ${gaps ? `<b>${gaps} gap${gaps > 1 ? 's' : ''}</b>` : 'every case type covered'} across ${caps.length} capabilit${caps.length > 1 ? 'ies' : 'y'}</summary>
       <div class="table-wrap"><table><thead><tr><th scope="col">Case type</th>${caps.map(c => `<th scope="col" class="c">${esc(c)}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div></details>`;
   }
-  function evalHtml() {
+  function evalHtml(merged) {
     const ev = P().evals;
-    return `<p class="ws-hint">A case passes only when every criterion passes. Any critical failure blocks the release.</p>
+    return `${merged ? '' : `<p class="ws-hint">${EVAL_RULE}</p>`}
       <div data-ws-stats>${statsHtml(evalStats())}</div>
       ${ev.length ? `<div class="table-wrap ws-eval"><table><thead><tr>
-          <th scope="col">ID</th><th scope="col">Capability</th><th scope="col">Case type</th><th scope="col">User input</th><th scope="col">Expected behavior</th>
-          ${CRITERIA.map(c => `<th scope="col" class="c">${esc(c)}</th>`).join('')}<th scope="col">Critical failure</th><th scope="col">Result</th><th scope="col"><span class="visually-hidden">Remove</span></th>
-        </tr></thead><tbody>${ev.map(caseRow).join('')}</tbody></table></div>` : ''}
+          <th scope="col">ID</th><th scope="col">Result</th><th scope="col">Capability</th><th scope="col">Case type</th><th scope="col">User input</th><th scope="col">Expected behavior</th>
+          ${CRITERIA.map(c => `<th scope="col" class="c">${esc(c)}</th>`).join('')}<th scope="col">Critical failure</th><th scope="col"><span class="visually-hidden">Remove</span></th>
+        </tr></thead><tbody>${ev.map(caseRow).join('')}</tbody></table></div>
+        <p class="ws-scroll-hint">Scroll sideways for every column. ID and Result stay in view.</p>` : ''}
       <div class="btn-row">
         <button type="button" class="btn btn--outline btn--sm" data-act="add-case">${plusIcon} Add case</button>
         ${EXAMPLE_CASES.length ? '<button type="button" class="btn btn--ghost btn--sm" data-act="add-examples">Add the example cases</button>' : ''}
@@ -503,7 +666,7 @@
   }
   function critiqueHtml() {
     if (!QUESTIONS.length) return '';
-    return `<p class="ws-hint">Answer as a team during critique. Anything marked No or Unsure becomes a follow-up. <span data-cq-sum>${critiqueSummary()}</span></p>
+    return `<p class="ws-hint">${CRITIQUE_INTRO} <span data-cq-sum>${critiqueSummary()}</span></p>
       <ol class="ws-cq">${QUESTIONS.map(q => {
         const k = slugify(q), e = P().critique[k] || {};
         return `<li data-q="${k}" class="${e.a === 'no' || e.a === 'unsure' ? 'is-open' : ''}">
@@ -586,37 +749,46 @@
     const file = input.files && input.files[0];
     input.value = '';
     if (!file) return;
-    if (file.size > MAX_IMPORT) { alert('That file is too large to import (1 MB maximum).'); return; }
+    if (file.size > MAX_IMPORT) { toast('That file is too large to import. The limit is 1 MB.'); return; }
     file.text().then(text => {
       let data;
-      try { data = JSON.parse(text); } catch { alert('That file isn\'t valid JSON.'); return; }
+      try { data = JSON.parse(text); } catch { toast('That file isn\'t valid JSON. Choose a file made with Download JSON (backup).'); return; }
       const p = data && data.format === 'cadf-project' ? cleanProject(data.project) : null;
-      if (!p) { alert('That file isn\'t an exported canvas project.'); return; }
-      p.name = uniqueName(p.name);
-      const id = uid();
-      S.projects[id] = p;
-      S.active = id;
-      save(true);
-      repaintAll();
-      flash(`Imported “${p.name}”`);
-    });
+      if (!p) { toast('That file isn\'t an exported canvas project. Choose a file made with Download JSON (backup).'); return; }
+      const id = typeof data.id === 'string' && /^[a-z0-9]{4,40}$/.test(data.id) ? data.id : null;
+      if (id && S.projects[id]) {
+        let r;
+        withUndo('', () => { r = mergeProject(S.projects[id], p); S.active = id; });
+        toast(r.updated + r.added ? `Merged into “${S.projects[id].name}”: ${r.updated} updated, ${r.added} added. Newer edits won.` : `“${S.projects[id].name}” already has everything in that file.`, r.updated + r.added > 0);
+        return;
+      }
+      withUndo(`Imported “${p.name}” as a new project.`, () => {
+        p.name = uniqueName(p.name);
+        S.projects[id && !S.projects[id] ? id : uid()] = p;
+        S.active = Object.keys(S.projects).find(k => S.projects[k] === p);
+      });
+    }, () => toast('That file couldn\'t be read. Try again.'));
   }
   function wsAction(a, el) {
     const menu = el.closest('details');
     if (menu) menu.open = false;
     const p = P();
+    const back = menu ? menu.querySelector('summary') : el;
+    const done = () => { save(true); repaintAll(); const s = $main.querySelector('[data-ws="switch"]'); if (s) s.focus(); };
     if (a === 'new') {
-      const name = prompt('Name for the new project', 'Untitled project');
-      if (name == null) return;
-      const id = uid();
-      S.projects[id] = blank(uniqueName(name.trim().slice(0, 120) || 'Untitled project'));
-      S.active = id;
-      save(true); repaintAll();
+      askName({ title: 'New project', action: 'Create project', value: '', back }).then(name => {
+        if (name == null) return;
+        const id = uid();
+        S.projects[id] = blank(uniqueName(name));
+        S.active = id;
+        done();
+      });
     } else if (a === 'rename') {
-      const name = prompt('Project name', p.name);
-      if (name == null || !name.trim()) return;
-      p.name = name.trim().slice(0, 120);
-      save(true); repaintAll();
+      askName({ title: 'Rename project', action: 'Save name', value: p.name, back }).then(name => {
+        if (name == null || name === p.name) return;
+        p.name = name;
+        done();
+      });
     } else if (a === 'duplicate') {
       const copy = cleanProject(JSON.parse(JSON.stringify(p)));
       copy.name = uniqueName(`${p.name} copy`);
@@ -626,18 +798,136 @@
       S.active = id;
       save(true); repaintAll();
     } else if (a === 'delete') {
-      if (!confirm(`Delete “${p.name}”? This can't be undone. Export it first if you might need it.`)) return;
-      delete S.projects[S.active];
-      if (!Object.keys(S.projects).length) S.projects[uid()] = blank('My project');
-      S.active = Object.keys(S.projects)[0];
-      save(true); repaintAll();
+      withUndo(`Deleted “${p.name}”.`, () => {
+        delete S.projects[S.active];
+        if (!Object.keys(S.projects).length) S.projects[uid()] = blank('My project');
+        S.active = Object.keys(S.projects)[0];
+      });
     } else if (a === 'copy-md') {
       const md = toMarkdown();
       (navigator.clipboard ? navigator.clipboard.writeText(md) : Promise.reject())
-        .then(() => flash('Copied as Markdown'), () => download(fileBase() + '.md', md, 'text/markdown'));
-    } else if (a === 'export-md') download(fileBase() + '.md', toMarkdown(), 'text/markdown');
-    else if (a === 'export-json') download(fileBase() + '.json', JSON.stringify({ format: 'cadf-project', version: 1, framework: C.version, exported: new Date().toISOString(), project: p }, null, 2), 'application/json');
+        .then(() => { markExported(); flash('Copied as Markdown', true); },
+          () => { download(fileBase() + '.md', md, 'text/markdown'); markExported(); toast('The clipboard is blocked here, so the Markdown was downloaded instead.'); });
+    } else if (a === 'export-md') { download(fileBase() + '.md', toMarkdown(), 'text/markdown'); markExported(); }
+    else if (a === 'export-json') {
+      p.exported = Date.now();
+      download(fileBase() + '.json', JSON.stringify({ format: 'cadf-project', version: 1, framework: C.version, exported: new Date(p.exported).toISOString(), id: S.active, project: p }, null, 2), 'application/json');
+      markExported();
+    }
     else if (a === 'import') { const f = el.closest('.ws-bar').querySelector('[data-ws="file"]'); if (f) f.click(); }
+  }
+  function markExported() {
+    P().exported = Date.now();
+    save(true);
+  }
+  // Project name dialog (xDS Dialog on the native <dialog>: modal focus, Escape and backdrop come free).
+  function askName({ title, action, value, back }) {
+    let dlg = document.getElementById('ws-name-dialog');
+    if (!dlg) {
+      dlg = document.createElement('dialog');
+      dlg.id = 'ws-name-dialog';
+      dlg.className = 'ws-dialog';
+      dlg.setAttribute('aria-labelledby', 'ws-name-title');
+      dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
+      // Chrome can swallow a repeat Escape on <dialog> (close-watcher rules), so handle it directly.
+      dlg.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); dlg.close(); } });
+      document.body.append(dlg);
+    }
+    dlg.innerHTML = `<form method="dialog" novalidate>
+        <h2 id="ws-name-title">${esc(title)}</h2>
+        <label class="ws-dialog__field"><span>Project name</span>
+          <input type="text" name="name" maxlength="120" autocomplete="off" value="${esc(value)}" aria-describedby="ws-name-hint"></label>
+        <p class="ws-dialog__hint" id="ws-name-hint">Up to 120 characters. Projects are saved in this browser only.</p>
+        <div class="ws-dialog__foot">
+          <button type="button" class="btn btn--outline" data-cancel>Cancel</button>
+          <button type="submit" class="btn btn--primary" value="ok">${esc(action)}</button>
+        </div>
+      </form>`;
+    const form = dlg.querySelector('form'), input = form.elements.name, hint = dlg.querySelector('.ws-dialog__hint');
+    return new Promise(resolve => {
+      let result = null;
+      form.addEventListener('submit', (e) => {
+        const v = input.value.replace(/\s+/g, ' ').trim().slice(0, 120);
+        if (!v) {
+          e.preventDefault();
+          input.setAttribute('aria-invalid', 'true');
+          hint.textContent = 'Enter a name for the project.';
+          hint.classList.add('ws-error');
+          input.focus();
+          return;
+        }
+        result = v;
+      });
+      form.querySelector('[data-cancel]').addEventListener('click', () => dlg.close());
+      dlg.addEventListener('close', () => {
+        resolve(result);
+        if (result == null && back && back.isConnected) back.focus();
+      }, { once: true });
+      dlg.showModal();
+      input.focus();
+      input.select();
+    });
+  }
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    const open = document.querySelector('.ws-menu[open]');
+    if (!open) return;
+    open.open = false;
+    open.querySelector('summary').focus();
+  });
+
+  /* ------------------------------------------------------------------
+     Templates overview: where each tool stands and what to do next
+     ------------------------------------------------------------------ */
+  function overviewHtml() {
+    const tools = (bySlug.templates && bySlug.templates.tools) || [];
+    const firstPara = (t) => { const m = /<p>([\s\S]*?)<\/p>/.exec(t.html); return m ? m[1] : ''; };
+    const item = (t) => {
+      const href = `#/templates/${t.key}`;
+      let desc = firstPara(t), when = '', head = '', detail = '', cta = `Open ${t.label.toLowerCase()}`;
+      if (t.tool === 'canvas') {
+        const c = counts(FIELDS), nx = FIELDS.find(f => statusOf(f) !== 'agreed');
+        desc = `Fill it as you go. ${FIELDS.length} rows across ${PHASES.length} phases, each owned by one role.`;
+        when = 'Every phase';
+        head = `${c.agreed} of ${c.n} agreed`;
+        detail = `<span class="progress"><span style="width:${c.n ? c.agreed / c.n * 100 : 0}%"></span></span>${c.draft ? `<span>${c.draft} in draft</span>` : ''}`;
+        return [href + (nx ? '/' + slugify(nx.phase) : ''), desc, when, head, detail, nx ? `Next: ${nx.name} · ${nx.phase}` : 'Review the canvas'];
+      }
+      if (t.tool === 'critique') {
+        const a = QUESTIONS.map(q => [q, (P().critique[slugify(q)] || {}).a || '']);
+        const open = a.filter(([, x]) => x === 'no' || x === 'unsure').map(([q]) => q);
+        desc = CRITIQUE_INTRO;
+        when = 'Design critique';
+        head = `${a.filter(([, x]) => x).length} of ${QUESTIONS.length} answered`;
+        detail = open.length ? `<span><b>${open.length} to follow up:</b> ${open.slice(0, 2).map(esc).join(' · ')}${open.length > 2 ? ` · and ${open.length - 2} more` : ''}</span>` : '';
+        cta = open.length ? 'Open the follow-ups' : a.some(([, x]) => x) ? 'Continue the review' : 'Start the review';
+        return [href, desc, when, head, detail, cta];
+      }
+      if (t.tool === 'eval') {
+        const st = evalStats(), v = verdict(st);
+        when = 'Phase 5 · Validate';
+        head = `<span class="tag ${v.k === 'ok' ? 'tag--ok' : v.k === 'bad' ? 'tag--bad' : 'tag--outline is-muted'}">${esc(v.t)}</span>`;
+        detail = `<span>${esc(v.d)}</span>${st.total ? `<span>${st.rate == null ? '–' : st.rate + '%'} pass rate against ${st.threshold}% · ${st.crit} critical</span>` : ''}`;
+        cta = st.total ? 'Open the evaluation sheet' : 'Add test cases';
+        return [href, desc, when, head, detail, cta];
+      }
+      return [href, desc, '', '', '', `Open ${t.label}`];
+    };
+    return `<ol class="tpl-ov">${tools.map(t => {
+      const [href, desc, when, head, detail, cta] = item(t);
+      return `<li class="tpl-ov__item">
+        <div class="tpl-ov__main">
+          <h2><a href="#/templates/${t.key}">${esc(t.title)}</a></h2>
+          <p>${desc}</p>
+          ${when ? `<span class="tpl-ov__when">${esc(when)}</span>` : ''}
+        </div>
+        <div class="tpl-ov__status">
+          <b class="tpl-ov__head">${head}</b>
+          ${detail ? `<div class="tpl-ov__detail">${detail}</div>` : ''}
+          <a class="link-arrow" href="${href}">${esc(cta)} ${arrow}</a>
+        </div>
+      </li>`;
+    }).join('')}</ol>`;
   }
 
   /* ------------------------------------------------------------------
@@ -646,12 +936,13 @@
   const $main = document.getElementById('main');
   function paint(root) {
     const r = root.dataset.root;
-    root.innerHTML = r === 'bar' ? barHtml(false) : r === 'canvas' ? canvasHtml() : r === 'eval' ? evalHtml()
-      : r === 'critique' ? critiqueHtml() : r === 'inline' ? inlineHtml(root.dataset.phase) : '';
+    root.innerHTML = r === 'bar' ? barHtml() : r === 'canvas' ? canvasHtml() : r === 'eval' ? evalHtml(!!root.dataset.merged)
+      : r === 'critique' ? critiqueHtml() : r === 'overview' ? overviewHtml() : '';
     if (r === 'canvas') applyFilter(root);
-    root.querySelectorAll('textarea').forEach(autosize);
+    autosizeAll(root.querySelectorAll('textarea'));
   }
-  const repaintAll = () => $main.querySelectorAll('.ws-root').forEach(paint);
+  // A full repaint replaces the headings the sidebar scroll-spy is watching, so re-bind it.
+  const repaintAll = () => { $main.querySelectorAll('.ws-root').forEach(paint); if (C.refreshNav) C.refreshNav(); };
   function homeCard() {
     const el = document.querySelector('[data-canvas-home]');
     if (!el || !FIELDS.length) return;
@@ -662,21 +953,17 @@
     if (!chapter) { homeCard(); return; }
     const art = $main.querySelector('.article');
     if (!art) return;
-    if (chapter.slug === 'templates') {
-      const bar = document.createElement('div');
-      bar.className = 'ws-root ws-sticky';
-      bar.dataset.root = 'bar';
-      art.prepend(bar);
-      art.querySelectorAll('.tool[data-tool]').forEach(m => { m.classList.add('ws-root', 'ws-tool'); m.dataset.root = m.dataset.tool; });
-    } else if (chapter.phase && FIELDS.some(f => f.chapter === chapter)) {
-      const box = document.createElement('section');
-      box.className = 'ws-root ws-inline card';
-      box.dataset.root = 'inline';
-      box.dataset.phase = chapter.title;
-      box.setAttribute('aria-label', 'Your canvas for this phase');
-      const gate = art.querySelector('.callout--gate');
-      if (gate) gate.before(box); else art.append(box);
-    }
+    if (chapter.slug !== 'templates') return;
+    const bar = document.createElement('div');
+    bar.className = 'ws-root ws-sticky';
+    bar.dataset.root = 'bar';
+    art.prepend(bar);
+    art.querySelectorAll('.tool[data-tool]').forEach(m => {
+      m.classList.add('ws-root', 'ws-tool');
+      m.dataset.root = m.dataset.tool;
+      const intro = m.previousElementSibling;
+      if (m.dataset.tool === 'eval' && intro && intro.tagName === 'P') { intro.append(' ' + EVAL_RULE); m.dataset.merged = '1'; }
+    });
     repaintAll();
   }
 
@@ -697,6 +984,7 @@
       const c = P().evals[+row.dataset.case];
       if (!c) return;
       setPath(c, el.dataset.e, el.value);
+      c.t = Date.now();
       if (el.dataset.score != null) el.dataset.score = el.dataset.e === 'crit' ? (el.value ? 'fail' : '') : el.value;
       row.querySelector('[data-result]').innerHTML = resultTag(resultOf(c));
       save();
@@ -704,7 +992,7 @@
       return;
     }
     const q = el.closest('[data-q]');
-    if (q && el.dataset.note != null) { critOf(q.dataset.q).note = el.value.slice(0, 2000); save(); }
+    if (q && el.dataset.note != null) { const c = critOf(q.dataset.q); c.note = el.value.slice(0, 2000); c.t = Date.now(); save(); }
   });
 
   $main.addEventListener('change', (e) => {
@@ -726,7 +1014,7 @@
     if (d.role) {
       roleFilter = d.role;
       store.set(STORE_ROLE, roleFilter);
-      el.parentElement.querySelectorAll('[data-role]').forEach(b => b.setAttribute('aria-pressed', String(b === el)));
+      el.closest('.ws-root').querySelectorAll('.seg [data-role]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.role === roleFilter)));
       applyFilter(el.closest('.ws-root'));
       return;
     }
@@ -741,6 +1029,7 @@
     if (d.set === 'a' && q) {
       const c = critOf(q.dataset.q);
       c.a = c.a === d.val ? '' : d.val;
+      c.t = Date.now();
       save();
       q.classList.toggle('is-open', c.a === 'no' || c.a === 'unsure');
       q.querySelectorAll('[data-set="a"]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.val === c.a)));
@@ -762,19 +1051,25 @@
         break;
       }
       case 'del-row': {
-        const rows = f.spec.type === 'metrics' ? entry(f).v.rows : entry(f).v;
-        rows.splice(+d.i, 1);
-        fieldChanged(f, card);
-        repaintField(f);
+        const what = f.spec.type === 'metrics' ? 'metric' : 'row';
+        withUndo(`Removed ${what} ${+d.i + 1} from ${f.name}.`, () => {
+          const rows = f.spec.type === 'metrics' ? entry(f).v.rows : entry(f).v;
+          rows.splice(+d.i, 1);
+          const e = entry(f);
+          e.t = Date.now();
+          if (!filled(e.v)) e.agreed = false;
+        }, () => { repaintField(f); if (f.key === 'capabilities') refreshEval(true); });
         break;
       }
       case 'use-example':
+        if (filled(entry(f).v)) break;
         entry(f).v = f.example;
         fieldChanged(f, card);
         repaintField(f);
         break;
       case 'agree':
         entry(f).agreed = !entry(f).agreed;
+        entry(f).t = Date.now();
         save();
         repaintField(f, el);
         updateCounts();
@@ -782,7 +1077,7 @@
         break;
       case 'add-case': {
         const last = P().evals[P().evals.length - 1];
-        P().evals.push({ id: nextId(), cap: last ? last.cap : (capNames()[0] || ''), type: '', input: '', expected: '', c: CRITERIA.map(() => ''), crit: '' });
+        P().evals.push({ id: nextId(), cap: last ? last.cap : (capNames()[0] || ''), type: '', input: '', expected: '', c: CRITERIA.map(() => ''), crit: '', t: Date.now() });
         save();
         const root = evalRoot();
         if (root) { paint(root); const t = root.querySelector('tbody tr:last-child textarea'); if (t) t.focus(); }
@@ -791,8 +1086,8 @@
       }
       case 'add-examples': {
         const have = new Set(P().evals.map(x => x.id));
-        const add = EXAMPLE_CASES.filter(x => !have.has(x.id)).map(x => ({ ...x, c: [...x.c] }));
-        if (!add.length) { flash('Example cases are already in the sheet'); break; }
+        const add = EXAMPLE_CASES.filter(x => !have.has(x.id)).map(x => ({ ...x, c: [...x.c], t: Date.now() }));
+        if (!add.length) { flash('Example cases are already in the sheet', true); break; }
         P().evals.push(...add);
         save();
         if (evalRoot()) paint(evalRoot());
@@ -803,22 +1098,18 @@
         const row = el.closest('[data-case]');
         const c = row && P().evals[+row.dataset.case];
         if (!c) break;
-        if ((c.input || c.expected) && !confirm(`Remove case ${c.id || ''}?`)) break;
-        P().evals.splice(+row.dataset.case, 1);
-        save();
-        if (evalRoot()) paint(evalRoot());
-        refreshEval(false);
+        withUndo(`Removed case ${c.id || +row.dataset.case + 1}.`, () => { P().evals.splice(+row.dataset.case, 1); }, () => { if (evalRoot()) paint(evalRoot()); refreshEval(true); });
         break;
       }
       case 'export-csv':
         download(fileBase() + '-evaluation.csv', '\ufeff' + toCsv(), 'text/csv');
         break;
       case 'clear-critique': {
-        if (!confirm('Clear all critique answers and notes for this project?')) break;
-        P().critique = {};
-        save();
-        const root = $main.querySelector('.ws-root[data-root="critique"]');
-        if (root) paint(root);
+        if (!Object.keys(P().critique).length) break;
+        withUndo('Cleared the critique answers and notes.', () => { P().critique = {}; }, () => {
+          const root = $main.querySelector('.ws-root[data-root="critique"]');
+          if (root) paint(root);
+        });
         break;
       }
     }

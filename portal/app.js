@@ -9,6 +9,8 @@
   const STORE_THEME = 'cadf.theme.v1';
   const MERMAID_LOCAL = './vendor/mermaid.esm.min.mjs';
   const MERMAID_CDN = 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs';
+  const ELK_LOCAL = './vendor/mermaid-layout-elk.esm.min.mjs';
+  const ELK_CDN = 'https://cdn.jsdelivr.net/npm/@mermaid-js/layout-elk@0/dist/mermaid-layout-elk.esm.min.mjs';
   const ROLES = ['Product owner', 'Design', 'Development', 'Data Science'];
 
   /* ------------------------------------------------------------------
@@ -351,6 +353,29 @@
     }
   }
 
+  // Each Templates tool gets its own route (#/templates/<key>), in lifecycle order.
+  const TPL_KEYS = { canvas: ['canvas', 'Canvas'], critique: ['review', 'Review questions'], eval: ['evaluation', 'Evaluation sheet'] };
+  const TPL_ORDER = ['canvas', 'review', 'evaluation'];
+  const tplChapter = bySlug.templates || null;
+  if (tplChapter) {
+    const chunks = tplChapter.html.split(/(?=<h3 id=")/);
+    tplChapter.intro = /^<h3 /.test(chunks[0]) ? '' : chunks.shift();
+    tplChapter.tools = chunks.map(h => {
+      const m = /^<h3 id="([^"]+)">([\s\S]*?)<\/h3>/.exec(h);
+      if (!m) return null;
+      const tool = (/data-tool="(\w+)"/.exec(h) || [])[1];
+      const title = m[2].replace(/<[^>]+>/g, '');
+      const [key, label] = TPL_KEYS[tool] || [m[1], title];
+      return { key, label, tool, id: m[1], title, html: h.replace(m[0], `<h2 id="${m[1]}">${m[2]}</h2>`) };
+    }).filter(Boolean).sort((a, b) => (TPL_ORDER.indexOf(a.key) + 1 || 99) - (TPL_ORDER.indexOf(b.key) + 1 || 99));
+  }
+  // Old in-page anchors (#/templates/evaluation-sheet) resolve to the matching tool route.
+  function tplResolve(section) {
+    if (!section || !tplChapter) return { key: '', moved: !!section };
+    const t = tplChapter.tools.find(x => x.key === section || x.id === section);
+    return t ? { key: t.key, moved: t.key !== section } : { key: '', moved: true };
+  }
+
   /* ------------------------------------------------------------------
      State
      ------------------------------------------------------------------ */
@@ -532,31 +557,49 @@
       <div class="role-strip">${strip}</div></section>`;
   }
 
-  function renderChapter(c, sectionId) {
-    document.title = `${c.title} · ${docTitle}`;
+  function renderChapter(c, sectionId, tplKey) {
+    const isTpl = c === tplChapter && c.tools.length > 0;
+    const tool = isTpl ? c.tools.find(t => t.key === tplKey) || null : null;
+    document.title = `${tool ? tool.label + ' · ' : ''}${c.title} · ${docTitle}`;
     const lede = c.phase ? inline(c.goal || '') : esc(c.summary || '');
     const facts = c.phase && c.facts.length
       ? `<div class="hero-facts">${c.facts.map(f => `<div class="card hero-fact"><b>${esc(f.label)}</b><span>${inline(f.value)}</span></div>`).join('')}</div>` : '';
-    const prev = CHAPTERS[c.index - 1], next = CHAPTERS[c.index + 1];
     const phaseCount = CHAPTERS.filter(x => x.phase).length;
+    const chap = (x) => x && { href: '#/' + x.slug, title: x.title };
+    let prev = chap(CHAPTERS[c.index - 1]), next = chap(CHAPTERS[c.index + 1]);
+    let crumb = `<span aria-current="page">${esc(c.title)}</span>`, tabs = '', body = c.html;
+    if (isTpl) {
+      const seq = [{ key: '', label: 'Overview' }, ...c.tools];
+      const i = seq.findIndex(t => t.key === (tool ? tool.key : ''));
+      const at = (t) => t && { href: '#/templates' + (t.key ? '/' + t.key : ''), title: t.key ? t.label : 'Templates overview' };
+      if (i > 0) prev = at(seq[i - 1]);
+      if (i < seq.length - 1) next = at(seq[i + 1]);
+      if (tool) crumb = `<a href="#/templates">${esc(c.title)}</a>${chevron}<span aria-current="page">${esc(tool.label)}</span>`;
+      tabs = `<nav class="tpl-tabs" aria-label="Templates">${seq.map(t => {
+        const on = t === (tool || seq[0]);
+        return `<a href="${at(t).href}"${on ? ' aria-current="page"' : ''}>${esc(t.label)}</a>`;
+      }).join('')}</nav>`;
+      body = tool ? tool.html : `${c.intro}<div class="tool" data-tool="overview"></div>`;
+    }
 
     $main.innerHTML = `
-      <section class="chapter-hero">
+      <section class="chapter-hero${isTpl ? ' chapter-hero--tabs' : ''}">
         <div class="chapter-hero__inner">
-          <nav class="breadcrumb" aria-label="Breadcrumb"><a href="#/">Chapters</a>${chevron}<span>${esc(c.group)}</span>${chevron}<span aria-current="page">${esc(c.title)}</span></nav>
+          <nav class="breadcrumb" aria-label="Breadcrumb"><a href="#/">Chapters</a>${chevron}<span>${esc(c.group)}</span>${chevron}${crumb}</nav>
           <span class="tag">${c.phase ? `Phase ${c.phase} of ${phaseCount}` : esc(c.group)}</span>
           <h1>${esc(c.title)}.</h1>
-          <p class="lede">${lede}</p>
+          ${tool ? '' : `<p class="lede">${lede}</p>`}
           ${facts}
+          ${tabs}
         </div>
       </section>
-      <article class="article">
+      <article class="article${tool && tool.key === 'evaluation' ? ' article--wide' : ''}">
         ${c.phase ? rolePanel(c) : ''}
-        ${c.html}
+        ${body}
       </article>
       <nav class="pager" aria-label="Chapter navigation">
-        ${prev ? `<a class="prev" href="#/${prev.slug}"><small>Previous</small><strong>${esc(prev.title)}</strong></a>` : '<span></span>'}
-        ${next ? `<a class="next" href="#/${next.slug}"><small>Next</small><strong>${esc(next.title)}</strong></a>` : ''}
+        ${prev ? `<a class="prev" href="${prev.href}"><small>Previous</small><strong>${esc(prev.title)}</strong></a>` : '<span></span>'}
+        ${next ? `<a class="next" href="${next.href}"><small>Next</small><strong>${esc(next.title)}</strong></a>` : ''}
       </nav>`;
 
     document.dispatchEvent(new CustomEvent('cadf:render', { detail: { chapter: c } }));
@@ -583,11 +626,24 @@
         ${CHAPTERS.filter(c => c.group === g).map(c => {
           const p = progressOf(c);
           const isCur = current && c.slug === current.slug;
-          const toc = isCur && c.toc.length ? `<ul class="toc">${c.toc.map(t => `<li><a href="#/${c.slug}/${t.id}" data-toc="${t.id}"${t.level === 3 && c.secs.length > 1 ? ' style="padding-left:18px"' : ''}>${esc(t.text)}</a></li>`).join('')}</ul>` : '';
+          const toc = isCur && c === tplChapter && c.tools.length ? tplToc(c)
+            : isCur && c.toc.length ? `<ul class="toc">${c.toc.map(t => `<li><a href="#/${c.slug}/${t.id}" data-toc="${t.id}"${t.level === 3 && c.secs.length > 1 ? ' style="padding-left:18px"' : ''}>${esc(t.text)}</a></li>`).join('')}</ul>` : '';
           const done = p.total && p.done === p.total ? `<span class="done" title="All checks done">${svg('<path d="M20 6 9 17l-5-5"/>', 14)}</span>` : '';
-          return `<li class="${isCur ? 'is-current' : ''}"><a href="#/${c.slug}"${isCur ? ' aria-current="page"' : ''}><span class="num">${c.num}</span><span>${esc(c.title)}</span>${done}</a>${toc}</li>`;
+          // Templates marks the exact route in its sub-list; the chapter link only marks the section.
+          const cur = !isCur ? '' : c === tplChapter && c.tools.length ? ' aria-current="true"' : ' aria-current="page"';
+          return `<li class="${isCur ? 'is-current' : ''}"><a href="#/${c.slug}"${cur}><span class="num">${c.num}</span><span>${esc(c.title)}</span>${done}</a>${toc}</li>`;
         }).join('')}
       </ol></div>`).join('');
+  }
+  function tplToc(c) {
+    const key = tplResolve(currentRoute().section).key;
+    const phases = key === 'canvas' && window.CADF && window.CADF.canvasPhases ? window.CADF.canvasPhases() : [];
+    const items = [{ key: '', label: 'Overview' }, ...c.tools];
+    return `<ul class="toc">${items.map(t => {
+      const on = t.key === key;
+      const sub = on && phases.length ? `<ul class="toc toc--sub">${phases.map(p => `<li><a href="#/templates/canvas/${slugify(p.title)}" data-toc="ws-phase-${slugify(p.title)}"><span>${esc(p.title)}</span><span class="toc-count" data-cv-mini="${esc(p.title)}">${p.agreed}/${p.n}</span></a></li>`).join('')}</ul>` : '';
+      return `<li><a href="#/templates${t.key ? '/' + t.key : ''}"${on ? ' class="is-active" aria-current="page"' : ''}>${esc(t.label)}</a>${sub}</li>`;
+    }).join('')}</ul>`;
   }
 
   let observer = null;
@@ -646,7 +702,16 @@
      Diagrams (Mermaid, themed to xDS, re-rendered on theme change)
      ------------------------------------------------------------------ */
   let mermaidPromise = null;
-  const loadMermaid = () => (mermaidPromise ||= import(MERMAID_LOCAL).catch(() => import(MERMAID_CDN)).then(m => m.default || m));
+  let hasElk = false;
+  const loadMermaid = () => (mermaidPromise ||= import(MERMAID_LOCAL).catch(() => import(MERMAID_CDN)).then(async m => {
+    const mermaid = m.default || m;
+    try {
+      const elk = await import(ELK_LOCAL).catch(() => import(ELK_CDN));
+      mermaid.registerLayoutLoaders(elk.default || elk);
+      hasElk = true;
+    } catch { /* fall back to dagre with stepped edges */ }
+    return mermaid;
+  }));
   const isDark = () => document.documentElement.classList.contains('dark');
   function mermaidConfig() {
     const font = getComputedStyle(document.body).fontFamily;
@@ -666,7 +731,9 @@
     };
     return {
       startOnLoad: false, securityLevel: 'strict', theme: 'base', fontFamily: font,
-      flowchart: { htmlLabels: true, curve: 'basis', padding: 14, nodeSpacing: 36, rankSpacing: 44, useMaxWidth: true },
+      layout: hasElk ? 'elk' : 'dagre',
+      elk: { nodePlacementStrategy: 'BRANDES_KOEPF', mergeEdges: true, cycleBreakingStrategy: 'MODEL_ORDER' },
+      flowchart: { htmlLabels: true, curve: hasElk ? 'linear' : 'step', padding: 14, nodeSpacing: 36, rankSpacing: 44, useMaxWidth: true },
       sequence: { useMaxWidth: true, mirrorActors: false },
       themeVariables: { ...common, ...vars },
     };
@@ -841,11 +908,11 @@
      ------------------------------------------------------------------ */
   function currentRoute() {
     const parts = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);
-    return { slug: parts[0] || '', section: parts[1] || '' };
+    return { slug: parts[0] || '', section: parts[1] || '', sub: parts[2] || '' };
   }
-  let lastSlug = null;
+  let lastSlug = null, lastTpl = null;
   function route() {
-    const { slug, section } = currentRoute();
+    const { slug, section, sub } = currentRoute();
     const view = VIEWS[slug];
     const c = view ? null : bySlug[slug];
     document.body.classList.toggle('is-home', !c);
@@ -862,6 +929,20 @@
       return;
     }
     if (!c) { lastSlug = null; renderHome(); window.scrollTo(0, 0); return; }
+    if (c === tplChapter && c.tools.length) {
+      const t = tplResolve(section);
+      if (t.moved) history.replaceState(null, '', '#/templates' + (t.key ? '/' + t.key : ''));
+      const target = sub && t.key && !t.moved ? 'ws-phase-' + sub : '';
+      if (lastSlug === slug && lastTpl === t.key && target) {
+        const el = document.getElementById(target);
+        if (el) { el.scrollIntoView(); return; }
+      }
+      lastSlug = slug;
+      lastTpl = t.key;
+      renderChapter(c, target, t.key);
+      $main.focus({ preventScroll: true });
+      return;
+    }
     if (lastSlug === slug && section) {
       const el = document.getElementById(section);
       if (el) { el.scrollIntoView(); return; }
@@ -876,6 +957,7 @@
     esc, inline, plain, slugify, svg, store, tablesIn, roleOf, bySlug, CHAPTERS, ROLES, docTitle, version,
     sections, oneSentence, phaseByNum, ROLE_ICONS,
     current: () => bySlug[currentRoute().slug] || null,
+    refreshNav() { const c = bySlug[currentRoute().slug]; if (c) { renderSidebar(c); watchScroll(); } },
     registerView(slug, view) {
       VIEWS[slug] = view;
       if (currentRoute().slug === slug) { lastSlug = null; route(); }

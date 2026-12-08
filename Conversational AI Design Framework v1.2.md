@@ -24,6 +24,8 @@ A running example follows one product through every phase: a **KPI investigation
 ```mermaid
 ---
 config:
+  elk:
+    nodePlacementAlignment: NONE
   flowchart:
     nodeSpacing: 20
     rankSpacing: 28
@@ -173,7 +175,7 @@ flowchart LR
     S --> Q3(["Personal or regulated data,<br/>GxP processes or external users?"])
     Q1 -- Yes --> A1["Add: preview and confirm, undo or cancel,<br/>audit log, human handoff"]
     Q2 -- Yes --> A2["Add: adverse-event check<br/>with Pharmacovigilance"]
-    Q3 -- Yes --> A3["Add: governance and privacy sign-off,<br/>system validation if GxP-relevant,<br/>adversarial testing"]
+    Q3 -- Yes --> A3["Add: governance and<br/>privacy sign-off,<br/>system validation<br/>if GxP-relevant,<br/>adversarial testing"]
 ```
 
 | If the answer is yes | Who handles it |

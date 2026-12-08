@@ -38,7 +38,8 @@
      ------------------------------------------------------------------ */
   const lines = MD.replace(/\r\n/g, '\n').split('\n');
   const docTitle = (lines.find(l => l.startsWith('# ')) || '# Conversational AI Design Framework').slice(2).trim();
-  const docName = docTitle;
+  const version = (docTitle.match(/v[\d.]+/) || [''])[0];
+  const docName = docTitle.replace(/\s*v[\d.]+$/, '');
   const byline = (lines.slice(1, 6).find(l => l.includes('·')) || '').trim();
 
   const preamble = [];
@@ -72,7 +73,7 @@
       summary: 'The AI Use Case Canvas, the evaluation sheet and design critique questions.' },
     { slug: 'adoption', group: 'Running it', title: 'Adoption', match: [/^Adoption/i],
       summary: 'Align, pilot, review, refine, scale, and how we judge the framework itself.' },
-    { slug: 'about', group: 'Running it', title: 'About this version', hidden: true, match: [/^Open questions/i, /^What changed/i, /^Sources/i],
+    { slug: 'about', group: 'Running it', title: 'About this version', match: [/^Open questions/i, /^What changed/i, /^Sources/i],
       summary: 'Open questions for the team, what changed in this version, and sources.' },
   ];
   const CHAPTERS = [];
@@ -101,10 +102,7 @@
   let n = 0;
   CHAPTERS.forEach((c, i) => { c.index = i; c.num = c.phase ? 'P' + c.phase : String(++n).padStart(2, '0'); });
   const bySlug = Object.fromEntries(CHAPTERS.map(c => [c.slug, c]));
-  const listed = CHAPTERS.filter(c => !c.hidden); // hidden chapters stay routable but unlisted
   const phaseByNum = Object.fromEntries(CHAPTERS.filter(c => c.phase).map(c => [c.phase, c]));
-  // Full-width pages that aren't chapters (e.g. TL;DR), registered by other scripts.
-  const VIEWS = {};
 
   /* ------------------------------------------------------------------
      Icons (lucide-style outlines)
@@ -370,14 +368,26 @@
   const $main = document.getElementById('main');
   const $sidebar = document.getElementById('sidebar');
 
+  function thumb(c) {
+    const v = c.phase % 3;
+    const bars = v === 0 ? '<i class="k" style="width:58%"></i><i style="width:46%"></i><i style="width:36%"></i><i class="o" style="width:30%"></i>'
+      : v === 1 ? '<i class="k" style="width:44%"></i><i class="k" style="width:30%"></i><i style="width:52%"></i><i class="o" style="width:24%"></i>'
+      : '<i class="k" style="width:36%"></i><i style="width:60%"></i><i style="width:48%"></i><i style="width:40%"></i><i class="o" style="width:20%"></i>';
+    return `<div class="thumb" aria-hidden="true">${bars}<b>${c.phase}</b></div>`;
+  }
+
   function card(c) {
+    const p = progressOf(c);
+    const foot = c.phase
+      ? `${p.total ? `<div class="progress" title="${p.done} of ${p.total} gate checks"><span style="width:${p.pct}%"></span></div><span>${p.done}/${p.total}</span>` : ''}<span class="link-arrow">${arrow}</span>`
+      : `<span class="link-arrow">Read ${arrow}</span>`;
     return `<a class="card" href="#/${c.slug}">
-      <span>${c.phase ? `<span class="tag">Phase ${c.phase}</span>`
-        : c.group === 'Running it' ? '<span class="tag">In progress</span>'
-        : `<span class="tag tag--neutral">${esc(c.group)}</span>`}</span>
+      <span><span class="tag${c.phase ? '' : ' tag--neutral'}">${c.phase ? `Phase ${c.phase}` : esc(c.group)}</span></span>
       <h3>${esc(c.title)}</h3>
       <p>${c.phase ? inline(c.question) : esc(c.summary)}</p>
       ${c.phase && c.lead ? `<p class="card__lead">Lead: <b>${esc(plain(c.lead))}</b></p>` : ''}
+      ${c.phase ? thumb(c) : ''}
+      <div class="card__foot">${foot}</div>
     </a>`;
   }
 
@@ -422,7 +432,7 @@
       <section class="home-hero">
         <div class="wrap">
           <div>
-            <span class="tag">Updated ${esc(byline.split('·')[0].trim())}</span>
+            <span class="tag">Guidebook ${esc(version)}</span>
             <h1>${esc(docName.replace(/ Design Framework$/, ''))}<br>Design Framework.</h1>
             <p class="lede">${esc(ucfirst(lede))}</p>
             <div class="btn-row">
@@ -470,6 +480,8 @@
               <span><span class="tag tag--neutral">Template</span></span>
               <h3>AI Use Case Canvas</h3>
               <p>The team's single working document. Each phase fills its own rows.</p>
+              <div class="thumb" aria-hidden="true"><i class="k" style="width:40%"></i><i style="width:80%"></i><i style="width:80%"></i><i style="width:80%"></i><i style="width:56%"></i></div>
+              <div class="card__foot"><span data-canvas-home></span><span class="link-arrow">Open canvas ${arrow}</span></div>
             </a>` : ''}
           </div>
         </div>
@@ -491,7 +503,7 @@
         <div class="wrap">
           <div class="section-head"><div><h2 id="g-run">Running it.</h2>
             <p>Copy-ready templates, the pilot plan, open questions and the change log.</p></div></div>
-          <div class="grid grid--3">${listed.filter(c => c.group === 'Running it').map(card).join('')}</div>
+          <div class="grid grid--3">${CHAPTERS.filter(c => c.group === 'Running it').map(card).join('')}</div>
         </div>
       </section>`;
 
@@ -523,8 +535,7 @@
     const lede = c.phase ? inline(c.goal || '') : esc(c.summary || '');
     const facts = c.phase && c.facts.length
       ? `<div class="hero-facts">${c.facts.map(f => `<div class="card hero-fact"><b>${esc(f.label)}</b><span>${inline(f.value)}</span></div>`).join('')}</div>` : '';
-    const pos = listed.indexOf(c);
-    const prev = pos > 0 ? listed[pos - 1] : null, next = pos >= 0 ? listed[pos + 1] : null;
+    const prev = CHAPTERS[c.index - 1], next = CHAPTERS[c.index + 1];
     const phaseCount = CHAPTERS.filter(x => x.phase).length;
 
     $main.innerHTML = `
@@ -559,15 +570,10 @@
   }
 
   function renderSidebar(current) {
-    const groups = [...new Set(listed.map(c => c.group))];
-    const here = currentRoute().slug;
-    const views = Object.entries(VIEWS);
-    $sidebar.innerHTML = (views.length ? `
-      <div class="sidebar__group"><p class="sidebar__group-title">Overview</p><ol>
-        ${views.map(([slug, v]) => `<li class="${here === slug ? 'is-current' : ''}"><a href="#/${slug}"${here === slug ? ' aria-current="page"' : ''}><span class="num">•</span><span>${esc(v.title)}</span></a></li>`).join('')}
-      </ol></div>` : '') + groups.map(g => `
+    const groups = [...new Set(CHAPTERS.map(c => c.group))];
+    $sidebar.innerHTML = groups.map(g => `
       <div class="sidebar__group"><p class="sidebar__group-title">${esc(g)}</p><ol>
-        ${listed.filter(c => c.group === g).map(c => {
+        ${CHAPTERS.filter(c => c.group === g).map(c => {
           const p = progressOf(c);
           const isCur = current && c.slug === current.slug;
           const toc = isCur && c.toc.length ? `<ul class="toc">${c.toc.map(t => `<li><a href="#/${c.slug}/${t.id}" data-toc="${t.id}"${t.level === 3 && c.secs.length > 1 ? ' style="padding-left:18px"' : ''}>${esc(t.text)}</a></li>`).join('')}</ul>` : '';
@@ -744,7 +750,7 @@
   const index = [];
   (function buildIndex() {
     const tmp = document.createElement('div');
-    for (const c of listed) {
+    for (const c of CHAPTERS) {
       tmp.innerHTML = c.html.replace(/<div class="gate-progress">[\s\S]*?<\/button><\/div>/g, '').replace(/<\/(td|th|li|p|h3|h4|label)>/g, ' </$1>');
       let sec = { chapter: c, id: null, title: c.title, text: c.goal ? plain(c.goal) : (c.summary || '') };
       index.push(sec);
@@ -821,7 +827,7 @@
   /* Footer */
   document.getElementById('footer').innerHTML = `
     <span>${esc(docTitle)} · ${inline(byline)}</span>
-    <span>Styled with the xDS design system.</span>`;
+    <span>Styled with the xDS design system.${bySlug.about ? ' <a href="#/about">What changed</a>' : ''}</span>`;
 
   /* ------------------------------------------------------------------
      Routing
@@ -833,21 +839,9 @@
   let lastSlug = null;
   function route() {
     const { slug, section } = currentRoute();
-    const view = VIEWS[slug];
-    const c = view ? null : bySlug[slug];
+    const c = bySlug[slug];
     document.body.classList.toggle('is-home', !c);
-    document.querySelectorAll('.top-nav a').forEach(a => a.classList.toggle('is-active', a.dataset.nav === (view || c ? slug : 'home')));
-    if (view) {
-      if (lastSlug === slug && view.update) { view.update(section); return; }
-      lastSlug = slug;
-      document.title = `${view.title} · ${docTitle}`;
-      if (observer) observer.disconnect();
-      view.render($main, section);
-      document.dispatchEvent(new CustomEvent('cadf:render', { detail: { chapter: null, view: slug } }));
-      window.scrollTo(0, 0);
-      $main.focus({ preventScroll: true });
-      return;
-    }
+    document.querySelectorAll('.top-nav a').forEach(a => a.classList.toggle('is-active', a.dataset.nav === (c ? c.slug : 'home')));
     if (!c) { lastSlug = null; renderHome(); window.scrollTo(0, 0); return; }
     if (lastSlug === slug && section) {
       const el = document.getElementById(section);
@@ -860,13 +854,8 @@
   window.addEventListener('hashchange', route);
 
   window.CADF = {
-    esc, inline, plain, slugify, svg, store, tablesIn, roleOf, bySlug, CHAPTERS, ROLES, docTitle,
-    sections, oneSentence, phaseByNum, ROLE_ICONS,
+    esc, inline, plain, slugify, svg, store, tablesIn, roleOf, bySlug, CHAPTERS, ROLES, docTitle, version,
     current: () => bySlug[currentRoute().slug] || null,
-    registerView(slug, view) {
-      VIEWS[slug] = view;
-      if (currentRoute().slug === slug) { lastSlug = null; route(); }
-    },
   };
   route();
 })();

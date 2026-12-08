@@ -340,6 +340,16 @@
     root.querySelectorAll('.ws-phase').forEach(sec => { sec.hidden = ![...sec.querySelectorAll('.ws-field')].some(el => !el.hidden); });
     root.querySelectorAll('textarea').forEach(autosize);
   }
+  function inlineHtml(phase) {
+    const fs = FIELDS.filter(f => f.phase.toLowerCase() === phase.toLowerCase());
+    return `<div class="ws-inline__head">
+        <div><span class="tag tag--neutral">AI Use Case Canvas</span><h3 class="ws-inline__title">Your canvas · ${esc(fs[0].phase)}</h3>
+        <p>The rows this phase fills in. Answers are saved to the project below and appear in the full canvas.</p></div>
+        <a class="link-arrow" href="#/templates/${ANCHOR.canvas}">Full canvas ${arrow}</a>
+      </div>
+      <div class="ws-inline__bar">${barHtml(true)}${prog(fs[0].phase)}</div>
+      ${fs.map(f => fieldCard(f, 4)).join('')}`;
+  }
   function repaintField(f, focusEl) {
     const want = focusEl && ['act', 'set', 'val', 'i'].filter(k => focusEl.dataset[k] != null).map(k => `[data-${k}="${CSS.escape(focusEl.dataset[k])}"]`).join('');
     document.querySelectorAll(`#main .ws-field[data-key="${f.key}"]`).forEach(card => {
@@ -626,7 +636,7 @@
       (navigator.clipboard ? navigator.clipboard.writeText(md) : Promise.reject())
         .then(() => flash('Copied as Markdown'), () => download(fileBase() + '.md', md, 'text/markdown'));
     } else if (a === 'export-md') download(fileBase() + '.md', toMarkdown(), 'text/markdown');
-    else if (a === 'export-json') download(fileBase() + '.json', JSON.stringify({ format: 'cadf-project', version: 1, framework: C.docTitle, exported: new Date().toISOString(), project: p }, null, 2), 'application/json');
+    else if (a === 'export-json') download(fileBase() + '.json', JSON.stringify({ format: 'cadf-project', version: 1, framework: C.version, exported: new Date().toISOString(), project: p }, null, 2), 'application/json');
     else if (a === 'import') { const f = el.closest('.ws-bar').querySelector('[data-ws="file"]'); if (f) f.click(); }
   }
 
@@ -637,13 +647,19 @@
   function paint(root) {
     const r = root.dataset.root;
     root.innerHTML = r === 'bar' ? barHtml(false) : r === 'canvas' ? canvasHtml() : r === 'eval' ? evalHtml()
-      : r === 'critique' ? critiqueHtml() : '';
+      : r === 'critique' ? critiqueHtml() : r === 'inline' ? inlineHtml(root.dataset.phase) : '';
     if (r === 'canvas') applyFilter(root);
     root.querySelectorAll('textarea').forEach(autosize);
   }
   const repaintAll = () => $main.querySelectorAll('.ws-root').forEach(paint);
+  function homeCard() {
+    const el = document.querySelector('[data-canvas-home]');
+    if (!el || !FIELDS.length) return;
+    const c = counts(FIELDS);
+    el.textContent = `${P().name}: ${c.agreed} of ${c.n} agreed`;
+  }
   function mount(chapter) {
-    if (!chapter) return;
+    if (!chapter) { homeCard(); return; }
     const art = $main.querySelector('.article');
     if (!art) return;
     if (chapter.slug === 'templates') {
@@ -652,6 +668,14 @@
       bar.dataset.root = 'bar';
       art.prepend(bar);
       art.querySelectorAll('.tool[data-tool]').forEach(m => { m.classList.add('ws-root', 'ws-tool'); m.dataset.root = m.dataset.tool; });
+    } else if (chapter.phase && FIELDS.some(f => f.chapter === chapter)) {
+      const box = document.createElement('section');
+      box.className = 'ws-root ws-inline card';
+      box.dataset.root = 'inline';
+      box.dataset.phase = chapter.title;
+      box.setAttribute('aria-label', 'Your canvas for this phase');
+      const gate = art.querySelector('.callout--gate');
+      if (gate) gate.before(box); else art.append(box);
     }
     repaintAll();
   }

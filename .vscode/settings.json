@@ -1,0 +1,24 @@
+{
+    "chat.tools.terminal.autoApprove": {
+        "git remote": true,
+        "/^python3 portal/build\\.py$/": {
+            "approve": true,
+            "matchCommandLine": true
+        },
+        "git add": true,
+        "git commit": true,
+        "./.claude/skills/impeccable/scripts/impeccable": true,
+        "/^node --check portal/app\\.js && python3 portal/build\\.py && \\(python3 -m http\\.server 8123 --directory portal >/dev/null 2>&1 &\\) && echo started$/": {
+            "approve": true,
+            "matchCommandLine": true
+        },
+        "/^node --check portal/app\\.js && python3 portal/build\\.py$/": {
+            "approve": true,
+            "matchCommandLine": true
+        },
+        "/^cd \"/Users/tapalam1/ClaudeHomeBase/Ai project framework\" && python3 portal/build\\.py && grep -n \"ws-inline\\\\\\|ws-bar--compact\" portal/styles\\.css portal/workspace\\.js$/": {
+            "approve": true,
+            "matchCommandLine": true
+        }
+    }
+}

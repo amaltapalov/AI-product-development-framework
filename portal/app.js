@@ -52,6 +52,9 @@
     if (m) { cur = { name: stripNum(m[1]), raw: m[1].trim(), lines: [] }; sections.push(cur); continue; }
     (cur ? cur.lines : preamble).push(line);
   }
+  // Templates are being reworked on the canvas-simplify-v1.3 branch; hidden on main until that merges.
+  const tplAt = sections.findIndex(s => /^Templates/i.test(s.name));
+  if (tplAt >= 0) sections.splice(tplAt, 1);
   const oneSentence = (() => {
     const l = preamble.find(x => /^>\s*\*\*In one sentence:?\*\*/i.test(x));
     return l ? plain(l.replace(/^>\s*\*\*In one sentence:?\*\*\s*:?\s*/i, '')) : '';

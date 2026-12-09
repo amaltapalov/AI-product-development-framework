@@ -64,16 +64,21 @@ Two loops matter:
 Each role owns a different question. When roles disagree, the owner of that question decides.
 
 ```mermaid
+---
+config:
+  elk:
+    nodePlacementAlignment: BALANCED
+---
 flowchart TB
     P(("Conversational<br/>AI product"))
     PO["<b>Product owner</b><br/>Why and what<br/>Value · scope · priorities · go/no-go"]
     DE["<b>Design</b><br/>For whom and how it feels<br/>Research · flow · patterns · copy · behavior"]
     DV["<b>Development</b><br/>How it's built and runs<br/>Architecture · integrations · security · release"]
     DSC["<b>Data Science</b><br/>How well the AI performs<br/>Data · model · prompts · retrieval · evaluation"]
-    PO --- P
-    DE --- P
-    DV --- P
-    DSC --- P
+    P --- PO
+    P --- DE
+    P --- DV
+    P --- DSC
 ```
 
 | | Product owner | Design | Development | Data Science |

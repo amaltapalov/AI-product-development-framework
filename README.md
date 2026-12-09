@@ -69,4 +69,4 @@ GSAP and ScrollTrigger (for scroll motion) are already in `portal/vendor/`.
 
 ## Publish
 
-Upload `portal/index.html`, `styles.css`, `app.js`, `workspace.js`, `tldr.js`, `motion.js` and `vendor/` to any static host, along with `fonts/` if you have it. Azure Static Web Apps, an Azure Storage static website, SharePoint and a Teams website tab all work.
+Upload `portal/index.html`, `styles.css`, `app.js`, `workspace.js`, `tldr-story.js`, `motion.js` and `vendor/` to any static host, along with `fonts/` if you have it. Azure Static Web Apps, an Azure Storage static website, SharePoint and a Teams website tab all work.

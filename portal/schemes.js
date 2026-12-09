@@ -113,7 +113,7 @@
     'P1,D1,D2,D3,D4,S1,S2,PKG,DEV,REL': { pos: { P1: [0, 1], D1: [0, 3], D2: [0, 4], D3: [0, 5], D4: [0, 6], S1: [0, 8], S2: [0, 9], PKG: [1, 0, 1, 10], DEV: [2, 0, 1, 10], REL: [3, 0, 1, 10] }, groups: { POg: [0, 0], DEg: [0, 2], DSg: [0, 7] } },
     'U,RV,E,B,PC,FW,RE': { pos: { U: [0, 0, 1, 4], RV: [1, 0, 1, 4], E: [2, 0], B: [2, 1], PC: [2, 2], FW: [2, 3], RE: [3, 0, 1, 2] }, route: { 'RE>U': 'above' } },
     'A1,A2,A3,A4,A5': { pos: { A1: [0, 0], A2: [1, 0], A3: [2, 0], A4: [3, 0], A5: [4, 0] }, cls: 'sch--phases' },
-    'U,R,C,A,RC': { pos: { U: [0, 0], R: [1, 0], C: [2, 0], RC: [1, 1], A: [2, 1] }, route: { 'C>RC': 'bt', 'RC>U': 'lb' }, order: ['U', 'R', 'C', 'A', 'RC'], narrow: 'row', max: 900, cls: 'sch--turn', gaps: [112, 88], minCol: 150 },
+    'U,R,C,A,RC': { pos: { U: [0, 0], R: [1, 0], C: [2, 0], RC: [1, 1], A: [2, 1] }, route: { 'C>RC': 'bt', 'RC>U': 'lb' }, order: ['U', 'R', 'C', 'A', 'RC'], narrow: 'row', max: 900, cls: 'sch--turn', gaps: [112, 88, 64], minCol: 150 },
   };
 
   // Depth of each node along forward edges; edges into an ancestor are "back" (feedback loops).
@@ -156,7 +156,7 @@
   // One clock per diagram: comets run along lines, nodes light as the pulse reaches them.
   function player(root, T) {
     const tracks = [], hits = [];
-    let raf = 0, t0 = 0, visible = false, paused = false, still = reduce();
+    let raf = 0, t0 = 0, lastT = 0, visible = false, paused = false, still = reduce();
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'sch-pause';
@@ -173,6 +173,13 @@
       raf = 0;
       if (!t0) t0 = now;
       const t = ((now - t0) / 1000) % T;
+      if (t < lastT) { // a full cycle just ended
+        lastT = t;
+        if (api.onWrap) api.onWrap(); // may restart the clock
+        raf = requestAnimationFrame(frame);
+        return;
+      }
+      lastT = t;
       for (const k of tracks) {
         if (k.off) { k.comet.style.opacity = '0'; if (k.base) k.base.classList.remove('is-lit'); continue; }
         const p = Math.max(0, Math.min(1, (t - k.start) / k.dur));
@@ -191,8 +198,8 @@
     const io = new IntersectionObserver(es => { visible = es[es.length - 1].isIntersecting; sync(); }, { rootMargin: '80px 0px' });
     io.observe(root);
     const api = {
-      tracks, hits, onFrame: null,
-      restart() { t0 = 0; },
+      tracks, hits, onFrame: null, onWrap: null,
+      restart() { t0 = 0; lastT = 0; },
       measure() { tracks.forEach(k => { try { k.L = k.comet.getTotalLength(); } catch { k.L = 0; } }); },
       destroy() { stop(); io.disconnect(); btn.remove(); },
     };
@@ -448,6 +455,7 @@
       if (!seg) seg = longest(x => x.v && x.len >= 46);
       if (!seg) { seg = longest(x => x.v && x.len >= 30); how = 'beside'; }
       if (!seg) { seg = longest(() => true); how = 'above'; }
+      if (!seg) return;
       if (how !== 'on') lab.classList.add('is-' + how);
       // On a vertical run the pill rides clear of the shared bus: later after a fan-out, earlier before a fan-in.
       const f = how === 'on' && seg.v ? (e.bus0 ? 0.62 : e.bus1 ? 0.38 : 0.5) : 0.5;
@@ -476,6 +484,7 @@
 
     function draw() {
       const W = stage.clientWidth;
+      if (!W) return;   // hidden (a slide that is not showing): nothing to measure, drawn again when it shows
       const minCol = lay.minCol || 120;
       const gaps = lay.gaps || (lay.cls ? [32] : labeled ? [144, 120, 96] : [88, 72, 56]);
       const gx = gaps.find(x => W >= cols * minCol + (cols - 1) * x);
@@ -559,17 +568,21 @@
         e.off = !!on && !(on.has(e.from) && on.has(e.to));
         real.tracks[i].off = e.off;
         e.base.classList.toggle('is-off', e.off);
-        if (e.lab) e.lab.classList.toggle('is-off', e.off);
       });
-      els.forEach((el, id) => el.classList.toggle('is-off', !!on && !on.has(id)));
       real.hits.forEach(h => { h.off = h.edge ? h.edge.off : !!on && !on.has(h.node); });
       real.restart();
+    }
+    // Cycle through routes, switching only when a full pulse has finished.
+    function cycle(routes) {
+      let i = 0;
+      setRoute(routes[0]);
+      real.onWrap = () => { i = (i + 1) % routes.length; setRoute(routes[i]); };
     }
     const ro = new ResizeObserver(() => draw());
     ro.observe(stage);
     ro.observe(grid);
     fig.setAttribute('aria-label', 'Diagram: ' + ids.map(id => label(g.nodes.get(id).label).title).join(', '));
-    return { setRoute, destroy() { ro.disconnect(); real.destroy(); } };
+    return { setRoute, cycle, destroy() { ro.disconnect(); real.destroy(); } };
   }
   let uid = 0;
 

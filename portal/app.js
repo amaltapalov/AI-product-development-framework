@@ -585,12 +585,13 @@
     const turn = turnEl && window.Schemes ? window.Schemes.mount(turnEl, TURN_SRC) : null;
     const show = (i) => {
       const d = DEMO[i];
-      if (turn) turn.setRoute(TURN_ROUTE[d.route]);
       body.innerHTML = `<div style="display:grid;gap:12px"><div class="bubble bubble--user">${esc(d.user)}</div><div class="bubble bubble--ai">${esc(d.ai)}<small>${esc(d.note)}</small></div></div>`;
       $main.querySelectorAll('[data-demo]').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.demo === i)));
     };
     $main.querySelectorAll('[data-demo]').forEach(b => b.addEventListener('click', () => show(+b.dataset.demo)));
     show(0);
+    // The 'No' route first, then 'Yes', repeating; each switch happens after a full pulse.
+    if (turn) turn.cycle([TURN_ROUTE.recover, TURN_ROUTE.answer]);
     const loopEl = $main.querySelector('[data-loop]');
     if (loopEl && window.Schemes) {
       window.Schemes.sweep();
@@ -933,7 +934,7 @@
 
   window.CADF = {
     esc, inline, plain, slugify, svg, store, tablesIn, roleOf, bySlug, CHAPTERS, ROLES, docTitle, version,
-    sections, oneSentence, phaseByNum, ROLE_ICONS,
+    sections, oneSentence, phaseByNum, ROLE_ICONS, TURN_SRC,
     current: () => bySlug[currentRoute().slug] || null,
     registerView(slug, view) {
       VIEWS[slug] = view;

@@ -943,14 +943,8 @@
   }
   // A full repaint replaces the headings the sidebar scroll-spy is watching, so re-bind it.
   const repaintAll = () => { $main.querySelectorAll('.ws-root').forEach(paint); if (C.refreshNav) C.refreshNav(); };
-  function homeCard() {
-    const el = document.querySelector('[data-canvas-home]');
-    if (!el || !FIELDS.length) return;
-    const c = counts(FIELDS);
-    el.textContent = `${P().name}: ${c.agreed} of ${c.n} agreed`;
-  }
   function mount(chapter) {
-    if (!chapter) { homeCard(); return; }
+    if (!chapter) return;
     const art = $main.querySelector('.article');
     if (!art) return;
     if (chapter.slug !== 'templates') return;

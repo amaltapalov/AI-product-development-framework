@@ -1,0 +1,30 @@
+/* path-draws: the lifecycle as one line of seven dots. Default state is finished (every phase lit);
+   the unlit look only exists while the moment is live. */
+.pd-steps { position: relative; display: grid; grid-template-columns: repeat(var(--n, 7), minmax(0, 1fr)); gap: 0 20px; margin: 48px 0 0; padding: 0; list-style: none; }
+.pd-svg { position: absolute; left: 0; top: 0; z-index: 0; overflow: visible; pointer-events: none; }
+.pd-track, .pd-draw { fill: none; stroke-width: 2; stroke-linecap: butt; stroke-linejoin: round; }
+.pd-track { stroke: color-mix(in srgb, var(--foreground) 14%, transparent); }
+.pd-draw { stroke: var(--brand); stroke-dasharray: 1; stroke-dashoffset: 0; }
+.pd-head { fill: var(--brand); stroke: var(--section); stroke-width: 3; opacity: 0; }
+
+.pd-step { position: relative; z-index: 1; min-width: 0; }
+.pd-step a { display: block; color: inherit; text-decoration: none; }
+.pd-dot { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; border: 2px solid var(--brand); background: var(--brand); color: var(--brand-foreground); font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; transition: background-color .3s var(--ease), border-color .3s var(--ease), color .3s var(--ease); }
+.pd-body { display: block; margin-top: 16px; }
+.pd-name { display: block; font-size: 16px; line-height: 22px; font-weight: 700; letter-spacing: -0.02em; }
+.pd-q { display: block; margin-top: 6px; font-size: 13px; line-height: 18px; color: var(--muted-foreground); }
+.pd-lead { display: block; margin-top: 8px; font-size: 12px; line-height: 16px; color: var(--muted-foreground); }
+.pd-lead b { color: var(--foreground); font-weight: 600; }
+.pd-step a:hover .pd-name { text-decoration: underline; text-underline-offset: 4px; }
+
+.pd.is-live .pd-step:not(.is-on) .pd-dot { background: var(--card); border-color: color-mix(in srgb, var(--foreground) 22%, transparent); color: var(--muted-foreground); }
+
+.pd-canvas { flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; margin-top: 48px; }
+.pd-canvas h3 { margin: 0; }
+
+@media (max-width: 1099px) {
+  .pd-steps { grid-template-columns: 1fr; gap: 28px; margin-top: 36px; }
+  .pd-step a { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 16px; align-items: start; }
+  .pd-body { margin-top: 6px; }
+}
+@media (prefers-reduced-motion: reduce) { .pd-dot { transition: none; } }

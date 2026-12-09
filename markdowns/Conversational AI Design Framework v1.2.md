@@ -1,6 +1,6 @@
 # Conversational AI Design Framework v1.2
 
-Nov 20, 2026 · @Amal Tapalov · Draft for team review
+Nov 20, 2026 · @Amal Tapalov
 
 > **In one sentence:** a seven-step way for Product, Design, Development and Data Science to build conversational and generative AI products that solve a real problem, give correct answers and fail safely.
 

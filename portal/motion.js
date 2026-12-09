@@ -1,9 +1,11 @@
-/* Scroll motion: reveals, reading progress and hero parallax (GSAP + ScrollTrigger).
-   Content is never hidden unless it is below the fold when this runs, so a failed load changes nothing. */
+/* Motion: hero entrance, reading progress, and the scroll moments / diagrams from vendor/taste.
+   Nothing else moves because the page scrolled. Content is never hidden by script, so a failed load changes nothing. */
 (function () {
   'use strict';
   const C = window.CADF;
   if (!C) return;
+  window.__momentsManual = true; // the loader would otherwise mount once at DOMContentLoaded, before routes render
+  const STAMP = ((document.currentScript && document.currentScript.src) || '').split('?')[1] || '';
 
   const VERSION = '3.13.0';
   const LIBS = [
@@ -33,47 +35,7 @@
   bar.setAttribute('aria-hidden', 'true');
   document.body.append(bar);
 
-  // Each kind gets its own material so sections don't all enter the same way.
-  const KINDS = [
-    { sel: '.section-head, .band .wrap > h2, .band .sub, .article > h2', from: { opacity: 0, y: 16 } },
-    { sel: '.home-section .grid > .card, .pager a', from: { opacity: 0, y: 28 }, stagger: 0.06 },
-    { sel: '.joined > a', from: { opacity: 0, y: 20, filter: 'blur(6px)' }, to: { filter: 'blur(0px)' }, stagger: 0.08 },
-    { sel: '.article > .callout, .article > .table-wrap, .article > .diagram, .article > .role-panel, .example .wrap > .card',
-      from: { opacity: 0, y: 12, clipPath: 'inset(0% 0% 40% 0%)' }, to: { clipPath: 'inset(0% 0% 0% 0%)' } },
-  ];
-  const CLEAR = 'opacity,transform,filter,clipPath';
-
-  let ctx = null, io = null, refreshTimer = 0;
-
-  function reveals(gsap) {
-    const fold = window.innerHeight * 0.92;
-    const kindOf = new Map();
-    for (const k of KINDS) {
-      $main.querySelectorAll(k.sel).forEach(el => {
-        if (!kindOf.has(el) && el.getBoundingClientRect().top > fold) kindOf.set(el, k);
-      });
-    }
-    if (!kindOf.size) return;
-    const still = reduce();
-    kindOf.forEach((k, el) => gsap.set(el, still ? { opacity: 0 } : k.from));
-    io = new IntersectionObserver((entries) => {
-      const byKind = new Map();
-      entries.forEach(e => {
-        if (!e.isIntersecting) return;
-        io.unobserve(e.target);
-        const k = kindOf.get(e.target);
-        if (!byKind.has(k)) byKind.set(k, []);
-        byKind.get(k).push(e.target);
-      });
-      byKind.forEach((els, k) => {
-        const stagger = k.stagger ? Math.min(k.stagger, 0.3 / Math.max(1, els.length - 1)) : 0;
-        gsap.to(els, still
-          ? { opacity: 1, duration: 0.3, ease: 'power1.out', stagger, clearProps: CLEAR }
-          : { opacity: 1, y: 0, ...k.to, duration: 0.75, ease: 'expo.out', stagger, clearProps: CLEAR });
-      });
-    }, { rootMargin: '0px 0px -8% 0px' });
-    kindOf.forEach((_, el) => io.observe(el));
-  }
+  let ctx = null, refreshTimer = 0;
 
   function scrollLinked(gsap) {
     const art = $main.querySelector('.article');
@@ -82,20 +44,99 @@
       gsap.fromTo(bar, { scaleX: 0 }, { scaleX: 1, ease: 'none',
         scrollTrigger: { trigger: art, start: 'top top', end: 'bottom bottom', scrub: reduce() ? true : 0.3 } });
     }
-    const hero = $main.querySelector('.chapter-hero, .home-hero');
-    if (hero && !reduce()) {
-      gsap.fromTo(hero, { '--hero-shift': '0px' }, { '--hero-shift': '24px', ease: 'none',
-        scrollTrigger: { trigger: hero, start: 0, end: () => hero.offsetTop + hero.offsetHeight, scrub: true } });
-    }
   }
 
   function setup() {
     ready.then(gsap => {
       if (ctx) ctx.revert();
-      if (io) io.disconnect();
-      ctx = gsap.context(() => { reveals(gsap); scrollLinked(gsap); });
+      ctx = gsap.context(() => scrollLinked(gsap));
     }, () => {});
   }
+
+  /* ---------- Hero entrance: the headline's lines rise once, the rest follows ---------- */
+  const EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
+
+  function splitWords(h1) {
+    const words = [];
+    const walk = (node) => [...node.childNodes].forEach(n => {
+      if (n.nodeType === 3) {
+        const frag = document.createDocumentFragment();
+        n.textContent.split(/(\s+)/).forEach(part => {
+          if (!part) return;
+          if (/^\s+$/.test(part)) { frag.append(' '); return; }
+          const o = document.createElement('span'), i = document.createElement('span');
+          o.className = 'hw'; i.className = 'hw__i'; i.textContent = part;
+          o.append(i); frag.append(o); words.push(i);
+        });
+        n.replaceWith(frag);
+      } else if (n.nodeType === 1 && n.tagName !== 'BR') walk(n);
+    });
+    walk(h1);
+    return words;
+  }
+
+  function enterHero() {
+    if (reduce()) return;
+    const hero = $main.querySelector('.home-hero, .chapter-hero:not(.chapter-hero--tabs)');
+    const h1 = hero && hero.querySelector('h1');
+    if (!h1) return;
+    const original = h1.innerHTML;
+    const words = splitWords(h1);
+    const lineTops = [...new Set(words.map(w => w.parentElement.offsetTop))].sort((a, b) => a - b);
+    const finish = [];
+    words.forEach(w => {
+      const line = lineTops.indexOf(w.parentElement.offsetTop);
+      const a = w.animate([{ transform: 'translateY(108%)' }, { transform: 'none' }],
+        { duration: 700, delay: Math.min(line * 80, 240), easing: EASE, fill: 'backwards' });
+      finish.push(a.finished);
+    });
+    // Unwrap the words afterwards so selection, wrapping and resize behave as plain text again.
+    Promise.allSettled(finish).then(() => { if (h1.isConnected) h1.innerHTML = original; });
+
+    const rest = ['.eyebrow', '.rail', '.lede', '.btn-row', '.meta', '.hero-meta', '.rules-strip']
+      .map(s => hero.querySelector(s)).filter(Boolean);
+    rest.forEach((el, i) => el.animate([{ opacity: 0, transform: 'translateY(12px)' }, { opacity: 1, transform: 'none' }],
+      { duration: 520, delay: 160 + i * 60, easing: EASE, fill: 'backwards' }));
+  }
+
+  /* ---------- Scroll moments and diagrams (vendor/taste) ---------- */
+  const taste = (path) => import(new URL('vendor/taste/' + path + (STAMP ? '?' + STAMP : ''), document.baseURI).href);
+  let moments = null, dgApi = null, diagrams = [], mountRun = 0;
+
+  async function mountTaste() {
+    const run = ++mountRun;
+    const hasMoments = !!$main.querySelector('[data-moment]');
+    const hosts = [...$main.querySelectorAll('.dg[data-dg-spec]')];
+    try {
+      if (hasMoments) {
+        moments = moments || await taste('moments/moments.js');
+        if (run !== mountRun) return;
+        await moments.mountAll($main);
+      }
+      if (hosts.length) {
+        dgApi = dgApi || (await taste('diagrams/diagram.js')).default;
+        if (run !== mountRun) return;
+        diagrams = hosts.map(el => dgApi.mount(el, JSON.parse(el.dataset.dgSpec)));
+      }
+    } catch (e) { console.warn('motion: moments or diagrams did not load', e); }
+  }
+
+  function unmountTaste() {
+    mountRun++;
+    if (moments) moments.unmountAll($main);
+    diagrams.forEach(d => { try { d.destroy(); } catch { /* host already gone */ } });
+    diagrams = [];
+  }
+
+  // Diagrams read the ink colour once to pick their ground, so draw them again on a theme switch.
+  const root = document.documentElement;
+  let dark = root.classList.contains('dark');
+  new MutationObserver(() => {
+    const now = root.classList.contains('dark');
+    if (now === dark) return;
+    dark = now;
+    if (dgApi) diagrams = [...$main.querySelectorAll('.dg[data-dg-spec]')].map(el => dgApi.mount(el, JSON.parse(el.dataset.dgSpec)));
+  }).observe(root, { attributes: true, attributeFilter: ['class'] });
 
   // Workspace edits, diagrams and fonts change page height after render; keep scroll positions true.
   if ('ResizeObserver' in window) {
@@ -105,7 +146,13 @@
     }).observe($main);
   }
 
-  // Run after the router's own scroll-to-section so "below the fold" means the final position.
-  document.addEventListener('cadf:render', () => requestAnimationFrame(() => requestAnimationFrame(setup)));
-  setup();
+  function onRender() {
+    enterHero();
+    mountTaste();
+    // Run after the router's own scroll-to-section so the reading bar measures the final position.
+    requestAnimationFrame(() => requestAnimationFrame(setup));
+  }
+  document.addEventListener('cadf:leave', unmountTaste);
+  document.addEventListener('cadf:render', onRender);
+  onRender();
 })();

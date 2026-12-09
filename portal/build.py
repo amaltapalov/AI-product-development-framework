@@ -18,8 +18,8 @@ PLACEHOLDER = "/*__FRAMEWORK_MD__*/"
 
 
 def latest_source() -> pathlib.Path:
-    """Pick the highest-numbered 'Conversational AI Design Framework v*.md' next to the portal."""
-    files = list(HERE.parent.glob("Conversational AI Design Framework v*.md"))
+    """Pick the highest-numbered 'Conversational AI Design Framework v*.md' in markdowns/."""
+    files = list((HERE.parent / "markdowns").glob("Conversational AI Design Framework v*.md"))
     if not files:
         sys.exit("No 'Conversational AI Design Framework v*.md' file found.")
     def version(f: pathlib.Path):
@@ -43,7 +43,7 @@ def main() -> None:
             return m.group(0)
         v = hashlib.sha1(f.read_bytes()).hexdigest()[:10]
         return f'{m.group(1)}="{m.group(2)}?v={v}"'
-    out = re.sub(r'(src|href)="([\w.-]+\.(?:js|css))"', bust, out)
+    out = re.sub(r'(src|href)="([\w./-]+\.(?:js|css))"', bust, out)
     (HERE / "index.html").write_text(out, encoding="utf-8")
     print(f"Built {HERE / 'index.html'} from {source.name} ({len(md):,} chars)")
 

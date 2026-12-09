@@ -1,6 +1,6 @@
 # Conversational AI Design Framework v1.3
 
-Dec 8, 2026 · @Amal Tapalov · Draft for team review
+Dec 8, 2026 · @Amal Tapalov
 
 > **In one sentence:** a seven-step way for Product, Design, Development and Data Science to build conversational and generative AI products that solve a real problem, give correct answers and fail safely.
 
@@ -13,7 +13,7 @@ Dec 8, 2026 · @Amal Tapalov · Draft for team review
 - **Follow the seven phases in order.** Each phase ends with a short checklist (the *exit gate*). Pass it, go back, or stop.
 - **Answer six questions early.** The AI Use Case Canvas (section 13) is six short questions the team answers together in Discover and Define. It's the team's single working document.
 - **Know your role.** Every phase shows who leads, who contributes and what each role hands over.
-- **Stopping early is fine.** If Discover shows that a normal screen solves the problem better, that's a good result.
+- **A simpler solution is a valid outcome.** If Discover shows that a standard screen without AI solves the problem better, do not build the AI feature.
 
 A running example follows one product through every phase: a **KPI investigation assistant** that helps product managers find and explain unusual KPI movement without opening several dashboards.
 
@@ -266,7 +266,7 @@ flowchart LR
 Every request falls into one of three zones:
 
 ```mermaid
-flowchart TD
+flowchart LR
     REQ["User request"] --> Z{"Which zone?"}
     Z -- "Can do" --> C["Answer, with sources"]
     Z -- "Must confirm first" --> MC["Show a preview,<br/>wait for the user's OK"]

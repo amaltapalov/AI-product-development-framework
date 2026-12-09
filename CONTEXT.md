@@ -4,31 +4,41 @@ A quick briefing on this repository for AI agents and new contributors. Read it 
 
 ## What this project is
 
-The **Conversational AI Design Framework** is a seven-phase method (Discover, Define, Model, Design, Validate, Deliver, Learn) for Product owner, Design, Development and Data Science teams that build conversational and generative AI products. Each phase ends with an exit-gate checklist. The team fills one **AI Use Case Canvas** as it goes. A running example, the *KPI investigation assistant*, goes through every phase.
+The **Conversational AI Design Framework** is a seven-phase method (Discover, Define, Model, Design, Validate, Deliver, Learn) for Product owner, Design, Development and Data Science teams that build conversational and generative AI products. Each phase ends with an exit-gate checklist. In Discover and Define, the team answers the six questions of the **AI Use Case Canvas**. A running example, the *KPI investigation assistant*, goes through every phase.
 
 The repository has two parts:
 
 1. **The framework itself**, written as Markdown. This is the single source of truth for all content.
 2. **The portal**, a static web reader for the framework. It's built from the Markdown and styled with the xDS design system.
 
-Author: Amal Tapalov. Last updated: 25 November 2026.
+Author: Amal Tapalov. Current version: **v1.3** (8 December 2026). Last updated: 9 December 2026.
 
 ## Repository map
 
 | Path | Role |
 | --- | --- |
-| `Conversational AI Design Framework v1.2.md` | Current framework. Edit content here. |
-| `Conversational AI Design Framework v1.1.md` | Previous version, kept for reference. Don't edit. |
+| `Conversational AI Design Framework v1.3.md` | Current framework, and the file the portal is built from. Edit content here. |
+| `Conversational AI Design Framework v1.2.md`, `v1.1.md` | Previous versions, kept for reference. Don't edit. |
+| `TLDR.md` | Short summary of the framework in five sections, for a 30-minute talk. Source text for the TL;DR deck. |
 | `DESIGN.md` | xDS design system reference (tokens, type, spacing, components, do/don't) |
-| `portal/build.py` | Inlines the newest framework Markdown into `template.html` and writes `index.html` |
-| `portal/template.html` | Page shell. Contains the `/*__FRAMEWORK_MD__*/` placeholder. |
-| `portal/app.js` | Markdown renderer, chapters, hash routing, role panels, gate checklists, Mermaid, search. Exposes `window.CADF`. |
-| `portal/workspace.js` | Fillable templates (canvas, evaluation sheet, critique questions), projects, export and import. Reads from `window.CADF`. |
+| `portal/build.py` | Inlines the newest framework Markdown into `template.html`, adds cache-busting hashes to local `.js` and `.css` links, and writes `index.html` |
+| `portal/template.html` | Page shell. Contains the `/*__FRAMEWORK_MD__*/` placeholder and loads `app.js`, `workspace.js`, `tldr.js` and `motion.js` in that order. |
+| `portal/app.js` | Markdown renderer, chapters, hash routing, role panels, gate checklists, Mermaid (with ELK layout), search. Exposes `window.CADF`. |
+| `portal/workspace.js` | Fillable templates (canvas, evaluation sheet, review questions), projects, export and import. Reads from `window.CADF`. |
 | `portal/tldr.js` | The TL;DR deck (`#/tldr/<slide>`): the framework as five one-screen slides, navigated with tabs, buttons, ←/→ or PageUp/PageDown. Registered with `CADF.registerView()`. |
+| `portal/motion.js` | Scroll motion (reveals, reading progress, hero parallax) with GSAP 3.13 and ScrollTrigger. Optional: if it fails to load, nothing breaks. |
 | `portal/styles.css` | All styling. xDS tokens for light and dark mode are at the top. |
+| `portal/vendor/` | `gsap.min.js` and `ScrollTrigger.min.js` (committed). Optional, not committed: `mermaid.esm.min.mjs`, `mermaid-layout-elk.esm.min.mjs`. `vendor/taste/` is untracked and not yet used by the portal. |
 | `portal/index.html` | **Generated, but committed.** Never edit by hand. |
 | `skills/copywriting/` | Copywriting agent skill. `.claude/skills/copywriting/` is an identical copy for Claude Code. Keep both in sync. |
+| `.claude/skills/impeccable/`, `.claude/skills/taste-skill/` | Frontend design and critique skills (Claude Code only). `.impeccable/` holds their local audit and critique output. |
 | `.claude/launch.json` | Launch configs: the portal on port 8123, plus two style and layout reference sites |
+| `.vscode/settings.json` | Terminal auto-approve rules for the build, git and impeccable commands |
+
+## Branches
+
+- `main` is the published version.
+- `canvas-simplify-v1.3` was the branch for the canvas rework. It's merged into `main`.
 
 ## How the pieces fit together
 
@@ -36,7 +46,7 @@ Author: Amal Tapalov. Last updated: 25 November 2026.
 Framework vX.Y.md ──build.py──▶ template.html + JSON-encoded Markdown ──▶ index.html
                                                                            │
                                      app.js (window.FRAMEWORK_MD) ─────────┤
-                                     workspace.js (window.CADF) ───────────┘
+                     workspace.js, tldr.js, motion.js (window.CADF) ───────┘
 ```
 
 - `build.py` picks the highest-numbered `Conversational AI Design Framework v*.md` by version number. It uses the Python standard library only.
@@ -45,7 +55,10 @@ Framework vX.Y.md ──build.py──▶ template.html + JSON-encoded Markdown 
   - `Phase N · Name` headings become phase chapters automatically.
   - Other headings are matched against the `DEF` list near the top of `app.js` (Start here, Lifecycle, Roles, Rules, Templates, Adoption, About).
   - Headings that don't match go into "About this version", so content never disappears.
-- `workspace.js` reads canvas fields, prompts, owners and examples from the canvas table in the Markdown. Input types for known fields are set in `specFor()`. Any other field gets a text box.
+  - A `DEF` entry with `hidden: true` stays out of the sidebar, home cards and prev/next links, but is still reachable by URL. "About this version" is hidden this way (`#/about`).
+- **Templates page:** each `### ` tool under `## Templates` gets its own route, in this order: `#/templates/canvas`, `#/templates/review`, `#/templates/evaluation`. `TPL_KEYS` and `TPL_ORDER` in `app.js` set the keys and order. Old in-page anchors redirect to the matching route.
+- `workspace.js` reads the canvas questions, prompts, owners and examples from the canvas table in the Markdown, and the extra checks from the list under it. Every question is a plain-text answer. A prompt that says "per line" marks the capability list that the evaluation sheet uses.
+- Full-width pages that aren't chapters (such as TL;DR) are added with `CADF.registerView(slug, view)`.
 - The four roles are hard-coded in `ROLES` in `app.js`: `Product owner`, `Design`, `Development`, `Data Science`. Role tables use the `●` `◐` `○` symbols.
 
 ## Common tasks
@@ -53,27 +66,29 @@ Framework vX.Y.md ──build.py──▶ template.html + JSON-encoded Markdown 
 | Task | What to do |
 | --- | --- |
 | Change framework content | Edit the newest `v*.md`, then run `python3 portal/build.py` and commit both the Markdown and `portal/index.html`. |
-| Start a new framework version | Copy to `... v1.3.md`, update the title and date line, and add a "What changed in v1.3" section. The build picks it up automatically. |
+| Start a new framework version | Copy to `... v1.4.md`, update the title and date line, and rename the "What changed" section to v1.4. Move the old notes under **Earlier, in v1.3:**. The build picks up the new file automatically. |
 | Add a new `## ` section | Make sure it matches a `DEF` entry in `app.js`, or add one. Otherwise it lands in "About this version". |
-| Add or rename a canvas field | Update the canvas table in the Markdown. If it needs a structured input, add it to `specFor()` in `workspace.js`. |
-| Change portal behaviour or style | Edit `app.js`, `workspace.js`, `styles.css` or `template.html`, then rebuild. |
-| Preview | `python3 portal/build.py && python3 -m http.server 8123 --directory portal`, then open <http://localhost:8123/>. |
+| Add or change a canvas question | Update the canvas table under `### AI Use Case Canvas` in the Markdown. Keep "per line" in the capability prompt. |
+| Change the TL;DR | Update `TLDR.md` and the hand-written copy in `portal/tldr.js`. |
+| Change portal behaviour or style | Edit `app.js`, `workspace.js`, `tldr.js`, `motion.js`, `styles.css` or `template.html`, then rebuild so the cache-busting hashes update. |
+| Check and preview | `node --check portal/app.js && python3 portal/build.py && python3 -m http.server 8123 --directory portal`, then open <http://localhost:8123/>. |
 
 ## Conventions and constraints
 
 - **No dependencies and no tooling.** Plain HTML, CSS and vanilla JS (IIFE, `'use strict'`). No npm, bundler, framework or tests. Don't add any unless you're asked to.
 - **The Markdown is the only content source.** Don't hard-code framework text in the portal. Derive it from the Markdown so content edits need only a rebuild. The one exception is `tldr.js`: it reads lists and tables from the Markdown, but its framing copy and diagram labels are hand-written, so review it when the framework changes.
 - **Supported Markdown subset:** headings, paragraphs, lists, tables (with `:---:` centering), task lists (`- [ ]` become tickable gate checklists), blockquotes, `mermaid` code blocks, inline bold, italic, code and links. Check that anything else renders in the portal before you use it.
-- **Browser storage keys** are versioned and prefixed `cadf.`: `cadf.checks.v1`, `cadf.theme.v1`, `cadf.projects.v1`, `cadf.canvasRole.v1` (the canvas owner filter in `workspace.js`). If you change a stored data shape, bump the version instead of breaking existing saved data.
+- **Browser storage keys** are versioned and prefixed `cadf.`: `cadf.checks.v1`, `cadf.theme.v1`, `cadf.projects.v1`. If you change a stored data shape, bump the version or migrate the old data. Don't break existing saved data. For example, `migrateCanvas()` in `workspace.js` keeps answers from the old 14-row canvas as "From the previous canvas".
 - **Escape all user and Markdown text** with `esc()` / `inline()` before inserting it as HTML. Imports are capped (`MAX_IMPORT` 1 MB, `MAX_STR` 20,000 chars).
 - **Styling follows xDS** ([DESIGN.md](DESIGN.md)). Use the CSS custom properties at the top of `styles.css`, not raw colour values. Support light and dark mode. Keep the portal keyboard accessible and print friendly.
-- **Mermaid** loads from `portal/vendor/mermaid.esm.min.mjs` if present, then falls back to the jsDelivr CDN (Mermaid 11). Fonts load from `portal/fonts/`, with Arial as the fallback. Both folders are optional and not committed.
-- **Writing style for the framework and docs:** plain English, short sentences, active voice, "the team" or "you". The latest rewrite deliberately shortened and simplified the text, so keep it that way. Use the `copywriting` skill for larger rewrites.
+- **Motion is an add-on.** Respect `prefers-reduced-motion`, and never hide content in a way that leaves it hidden if GSAP fails to load.
+- **External libraries load from `portal/vendor/` first, then the jsDelivr CDN:** Mermaid 11, the Mermaid ELK layout (falls back to dagre) and GSAP 3.13 (CDN copies are checked with SRI hashes). Fonts load from `portal/fonts/` (optional, not committed), with Arial as the fallback.
+- **Writing style for the framework and docs:** plain English, short sentences, active voice, "the team" or "you". Recent versions deliberately shortened and simplified the text, so keep it that way. Use the `copywriting` skill for larger rewrites, and `impeccable` or `taste-skill` for portal design work.
 
 ## Gotchas
 
-- Forgetting to rebuild after editing the Markdown leaves `portal/index.html` stale.
+- Forgetting to rebuild after editing the Markdown or any portal file leaves `portal/index.html` stale, and the browser may keep old cached JS or CSS.
 - Renaming a `## ` heading can move it to a different chapter or into "About this version". Check the `DEF` matchers.
-- Renaming headings changes section slugs, which breaks deep links.
+- Renaming headings changes section slugs, which breaks deep links. Renaming a `### ` template heading can also change its route if it isn't in `TPL_KEYS`.
 - Saved checklist ticks are keyed by chapter plus a hash of the item text. Rewording an exit-gate item resets its saved tick for every reader.
 - `DESIGN.md` describes xDS for a React + Tailwind stack. The portal applies the same tokens and rules in plain CSS. It doesn't use React or Tailwind.

@@ -14,7 +14,9 @@
       } catch (e) {}
     })();
   </script>
+  <link rel="preload" href="fonts/Geist-Variable.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="vendor/taste/diagrams/diagram.css">
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -30,8 +32,6 @@
       </a>
       <nav class="top-nav" aria-label="Primary">
         <a href="#/" data-nav="home">Chapters</a>
-        <a href="#/lifecycle" data-nav="lifecycle">Lifecycle</a>
-        <a href="#/roles" data-nav="roles">Roles</a>
         <a href="#/templates" data-nav="templates">Templates</a>
         <a href="#/tldr" data-nav="tldr">TL;DR</a>
       </nav>
@@ -64,7 +64,8 @@
     <div class="site-footer__inner" id="footer"></div>
   </footer>
 
-  <script>window.FRAMEWORK_MD = /*__FRAMEWORK_MD__*/;</script>
+  <script>window.FRAMEWORK_MD = "__FRAMEWORK_MD__";</script>
+  <script src="schemes.js"></script>
   <script src="app.js"></script>
   <script src="workspace.js"></script>
   <script src="tldr.js"></script>

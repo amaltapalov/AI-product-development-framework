@@ -14,7 +14,7 @@ import pathlib
 import sys
 
 HERE = pathlib.Path(__file__).resolve().parent
-PLACEHOLDER = "/*__FRAMEWORK_MD__*/"
+PLACEHOLDER = '"__FRAMEWORK_MD__"'
 
 
 def latest_source() -> pathlib.Path:

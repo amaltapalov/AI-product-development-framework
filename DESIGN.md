@@ -3,7 +3,6 @@
 Design reference for building web pages with the **xDS** design system.
 Source of truth: the xDS registry (`https://waw-usertown-dev-westeurope-01.azurewebsites.net/r/registry.json`, theme at `/r/theme.json`).
 Stack: React + Tailwind CSS v4 + Base UI primitives (shadcn-style registry), icons from `lucide-react`.
-The framework portal (`portal/`) follows this system's look but not its components: see section 11 before changing it.
 
 ---
 
@@ -423,57 +422,3 @@ Shape `rounded-md border border-transparent`; text `text-sm font-medium`. One `d
 | Pair status colors with icon + text | Communicate state by color only |
 | Test every screen in light and dark | Design light-only |
 | Compose from xDS components | Re-implement components with raw markup |
-
----
-
-## 11. Framework portal rules (`portal/`)
-
-The portal keeps the xDS look (sections 1–10) but is hand-built, not made from xDS components. These rules came out of the portal redesign and apply to every future change there.
-
-### 11.1 Type
-
-- Text is **Geist**, small labels are **Geist Mono** (see 3.1). Use `--mono-label` (500 11/16px) with `letter-spacing: .06em` and uppercase for eyebrows, phase numbers, meta keys and diagram tags.
-- Headings carry no trailing period. Titles stay on the line the layout gives them: the Home title is two fixed lines, one per `<span>` or `<br>`, never wrapped mid-phrase.
-- Lead text fills its column; don't cap it narrower than the block it sits in.
-
-### 11.2 Layout and rhythm
-
-- A box inside a box is the limit: section, then card. No third level.
-- Home order: hero with the live lifecycle loop → full-width rules band → Foundations band → roles → seven phases → running example → running it.
-- Chapter heroes show the lifecycle rail, a large phase number, and key facts in one row.
-- Top navigation is Chapters / Templates / TL;DR. Chapter navigation lives in the sidebar.
-
-### 11.3 Motion
-
-- **Entrance:** each page's title words rise once on load (700ms, 80ms between lines), then the rest of the hero fades up 12px (520ms, 60ms apart). Templates tabs skip it.
-- **Scroll:** nothing fades, slides or shifts because the page scrolled. Only a dealt moment inside its own section may follow the scroll (the seven-phase line on Home). One or two moments per page. The reading-progress bar is the one other scroll-linked element.
-- **Hover and press:** cards lift 2px, buttons lift 1px and press 1px, article links draw their underline. Nothing tilts or glows.
-- **Pace:** calm. Nothing blinks or pulses faster than the diagram clock below. No border or ring animation on blocks.
-- **Reduced motion:** everything rests in its finished state and nothing stays hidden. Anything that moves for more than 5 seconds has a pause button.
-
-### 11.4 Diagrams
-
-All diagrams are drawn natively by `schemes.js` from the framework markdown (no Mermaid). Text stays real text; colours come from the tokens, so themes need no redraw.
-
-- **Orientation:** use both directions (hybrid). A main flow runs across; branches, recovery paths and exits drop down. Don't leave a flow as one long column when it fits as a grid. Stack into one column only when the stage is too narrow.
-- **Pills (edge labels):**
-  - Always horizontal, never rotated.
-  - Centre them on the arrow so the line passes through the pill. Prefer a sideways run long enough to hold the pill, then a downward run of at least 46px. Beside or above the line is the last resort.
-  - After a fan-out, sit the pill on the later part of a downward run, clear of the shared line; before a fan-in, the earlier part.
-  - In a stacked layout, a side line ends in a pill set level in the gap between two boxes, width-capped so it never covers a middle arrow.
-- **Arrows:** lines that meet one side of a box share one port and one arrowhead (a bus). No two lines share a stretch or an arrowhead otherwise. Feedback loops run outside the nodes as lanes, nested so they never cross, at least 42px apart.
-- **Spacing:** boxes with labelled lines get wide gaps (columns 144/120/96px, rows 96px) so the pill reads clearly with arrow showing on both sides. Unlabelled flows use 88/72/56px.
-- **Motion:** a short light runs along each line over about 2s, one line after another about 1.9s apart; lit lines fade over 1.6s. Boxes change fill, not border. Hovering a box dims the rest; the animation has a pause button.
-- **Adding or changing a diagram:** edit the markdown. If the automatic layout isn't right, add a `LAYOUTS` entry in `schemes.js`, keyed by the node ids, with grid positions, route hints (`'below'`, `'above'`, two-letter side pairs such as `'bt'` or `'lb'`), and `gaps` / `minCol` where the default width check is too strict.
-- **Exception:** the roles-by-phase matrix writes its column headers sideways on phones (767px and narrower). Nothing else is rotated.
-
-### 11.5 Do / Don't (portal)
-
-| Do | Don't |
-|---|---|
-| Put pills on the arrow, horizontal | Rotate pills or park them beside a line |
-| Mix horizontal and vertical runs in a flow | Stack a whole flow vertically when it fits |
-| Animate slowly, one thing at a time | Pulse borders or run several loops at once |
-| Keep scroll motion inside one moment section | Fade cards in on scroll or add parallax |
-| Edit the markdown and let the diagrams follow | Hand-draw a diagram outside `schemes.js` |
-| Check light, dark, reduced motion and a phone width | Ship a diagram only seen at desktop width |

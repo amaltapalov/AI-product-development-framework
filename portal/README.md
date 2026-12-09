@@ -20,7 +20,7 @@ Plain HTML, CSS and JavaScript: no framework, no npm, no build server.
 
 ## Update the content
 
-Edit the framework markdown in the parent folder, then rebuild:
+Edit the framework markdown in `../markdowns/`, then rebuild:
 
 ```bash
 python3 portal/build.py
@@ -51,9 +51,9 @@ python3 -m http.server 8123 --directory portal
 
 ## Publish
 
-Upload `index.html`, `styles.css`, `app.js`, `workspace.js`, `tldr.js`, `motion.js` and `vendor/` (plus `fonts/` if you have it) to any static host: Azure Static Web Apps, an Azure Storage static website, SharePoint or a Teams website tab.
+Upload `index.html`, `styles.css`, `app.js`, `schemes.js`, `workspace.js`, `tldr.js`, `motion.js` and `vendor/` (plus `fonts/` if you have it) to any static host: Azure Static Web Apps, an Azure Storage static website, SharePoint or a Teams website tab.
 
-Libraries load from `vendor/` first, then from the jsDelivr CDN. If Mermaid can't load, the diagram source is shown instead. If the ELK layout can't load, diagrams use Mermaid's default layout. If GSAP can't load, the page works without motion.
+Diagrams are drawn by `schemes.js`, with no external library. If GSAP can't load from `vendor/`, the page works without motion.
 
 ## Features
 
@@ -67,7 +67,7 @@ Libraries load from `vendor/` first, then from the jsDelivr CDN. If Mermaid can'
   - **Review questions** for design critique, with Yes / No / Unsure and notes.
   - Export as Markdown (copy or download), JSON (backup, re-importable) or CSV (evaluation sheet).
   - Questions, prompts, owners and examples come from the canvas table in the markdown.
-- Mermaid diagrams themed to xDS and laid out with ELK; phase boxes in diagrams link to their chapters
+- Diagrams drawn natively by `schemes.js` in xDS colours; phase boxes link to their chapters
 - Scroll motion that respects the reduced-motion setting
 - Light and dark mode (follows the system setting, with a toggle)
 - Full-text search (press `/`)

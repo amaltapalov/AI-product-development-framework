@@ -22,7 +22,7 @@ Author: Amal Tapalov. Current version: **v1.3** (8 December 2026). Last updated:
 | `TLDR.md` | Short summary of the framework in five sections, for a 30-minute talk. Source text for the TL;DR deck. |
 | `DESIGN.md` | xDS design system reference (tokens, type, spacing, components, do/don't) |
 | `portal/build.py` | Inlines the newest framework Markdown into `template.html`, adds cache-busting hashes to local `.js` and `.css` links, and writes `index.html` |
-| `portal/template.html` | Page shell. Contains the `/*__FRAMEWORK_MD__*/` placeholder and loads `app.js`, `workspace.js`, `tldr.js` and `motion.js` in that order. |
+| `portal/template.html` | Page shell. Contains the `"__FRAMEWORK_MD__"` placeholder and loads `schemes.js`, `app.js`, `workspace.js`, `tldr.js` and `motion.js` in that order. |
 | `portal/app.js` | Markdown renderer, chapters, hash routing, role panels, gate checklists, Mermaid (with ELK layout), search. Exposes `window.CADF`. |
 | `portal/workspace.js` | Fillable templates (canvas, evaluation sheet, review questions), projects, export and import. Reads from `window.CADF`. |
 | `portal/tldr.js` | The TL;DR deck (`#/tldr/<slide>`): the framework as five one-screen slides, navigated with tabs, buttons, ←/→ or PageUp/PageDown. Registered with `CADF.registerView()`. |

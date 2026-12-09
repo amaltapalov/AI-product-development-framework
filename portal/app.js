@@ -1,16 +1,12 @@
 /* Conversational AI Design Framework portal.
    Content comes from window.FRAMEWORK_MD (inlined by build.py from the framework .md file).
-   No build-time dependencies. Mermaid is loaded at runtime for diagrams. */
+   No build-time dependencies. Diagrams are drawn natively by schemes.js. */
 (function () {
   'use strict';
 
   const MD = window.FRAMEWORK_MD || '';
   const STORE_CHECKS = 'cadf.checks.v1';
   const STORE_THEME = 'cadf.theme.v1';
-  const MERMAID_LOCAL = './vendor/mermaid.esm.min.mjs';
-  const MERMAID_CDN = 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs';
-  const ELK_LOCAL = './vendor/mermaid-layout-elk.esm.min.mjs';
-  const ELK_CDN = 'https://cdn.jsdelivr.net/npm/@mermaid-js/layout-elk@0/dist/mermaid-layout-elk.esm.min.mjs';
   const ROLES = ['Product owner', 'Design', 'Development', 'Data Science'];
 
   /* ------------------------------------------------------------------
@@ -75,7 +71,7 @@
       summary: 'The AI Use Case Canvas, the evaluation sheet and design critique questions.' },
     { slug: 'adoption', group: 'Running it', title: 'Adoption', match: [/^Adoption/i],
       summary: 'Align, pilot, review, refine, scale, and how we judge the framework itself.' },
-    { slug: 'about', group: 'Running it', title: 'About this version', match: [/^Open questions/i, /^What changed/i, /^Sources/i],
+    { slug: 'about', group: 'Running it', title: 'About this version', hidden: true, match: [/^Open questions/i, /^What changed/i, /^Sources/i],
       summary: 'Open questions for the team, what changed in this version, and sources.' },
   ];
   const CHAPTERS = [];
@@ -104,6 +100,7 @@
   let n = 0;
   CHAPTERS.forEach((c, i) => { c.index = i; c.num = c.phase ? 'P' + c.phase : String(++n).padStart(2, '0'); });
   const bySlug = Object.fromEntries(CHAPTERS.map(c => [c.slug, c]));
+  const LISTED = CHAPTERS.filter(c => !c.hidden); // hidden chapters stay reachable by URL only
   const phaseByNum = Object.fromEntries(CHAPTERS.filter(c => c.phase).map(c => [c.phase, c]));
   // Full-width pages that aren't chapters (e.g. TL;DR), registered by other scripts.
   const VIEWS = {};
@@ -148,13 +145,36 @@
     return { head, align, body: rows.slice(2).map(splitRow) };
   }
   const SYMBOLS = { '●': ['lead', 'Leads'], '◐': ['contrib', 'Contributes'], '○': ['review', 'Reviews'] };
+  const DOT = {
+    lead: '<circle cx="8" cy="8" r="5.5" class="fill"/>',
+    contrib: '<circle cx="8" cy="8" r="5" class="ring"/><path d="M8 3a5 5 0 0 1 0 10z" class="fill"/>',
+    review: '<circle cx="8" cy="8" r="5" class="ring"/>',
+  };
+  const roleDot = (kind) => `<svg class="rd" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">${DOT[kind]}</svg>`;
   function cellHtml(c) {
     const t = c.trim();
-    if (SYMBOLS[t]) return `<span class="rl rl--${SYMBOLS[t][0]}" title="${SYMBOLS[t][1]}" aria-label="${SYMBOLS[t][1]}">${t}</span>`;
+    if (SYMBOLS[t]) return `<span class="rl rl--${SYMBOLS[t][0]}" title="${SYMBOLS[t][1]}">${roleDot(SYMBOLS[t][0])}<span class="visually-hidden">${SYMBOLS[t][1]}</span></span>`;
     if (t === 'Required') return '<span class="tag tag--neutral">Required</span>';
     return inline(t);
   }
+  // A phase-by-role table of ●◐○ becomes a matrix; hovering a row or a column lights it.
+  function matrixHtml({ head, body }) {
+    const cols = head.map(roleOf);
+    return `<div class="matrix" role="table" aria-label="Who leads, contributes and reviews in each phase" style="--cols:${cols.filter(Boolean).length}">
+      <div class="matrix__row matrix__row--head" role="row"><span role="columnheader" class="matrix__corner">${inline(head[0])}</span>${head.map((h, i) => cols[i] ? `<span role="columnheader" data-c="${i}">${esc(cols[i])}</span>` : '').join('')}</div>
+      ${body.map(r => {
+        const m = /^(\d)\.\s*(.+)$/.exec(plain(r[0]));
+        const c = m && phaseByNum[m[1]];
+        const name = m ? `<span class="matrix__n">${m[1].padStart(2, '0')}</span>${esc(m[2])}` : inline(r[0]);
+        return `<div class="matrix__row" role="row"><span role="rowheader">${c ? `<a href="#/${c.slug}">${name}</a>` : name}</span>${r.map((v, i) => cols[i] ? `<span role="cell" data-c="${i}">${cellHtml(v)}</span>` : '').join('')}</div>`;
+      }).join('')}
+      <p class="matrix__key">${Object.values(SYMBOLS).map(([k, l]) => `<span>${roleDot(k)}${l}</span>`).join('')}</p>
+    </div>`;
+  }
+  const isMatrix = ({ head, body }) => head.filter(roleOf).length >= 3 && body.length > 2
+    && body.every(r => r.some(v => SYMBOLS[v.trim()])) && body.every(r => /^\d\./.test(plain(r[0])));
   function tableHtml({ head, align = [], body }) {
+    if (isMatrix({ head, body })) return matrixHtml({ head, body });
     const colRole = head.map(roleOf);
     const rowRoles = body.map(r => roleOf(r[0] || ''));
     const hasRows = rowRoles.some(Boolean);
@@ -245,7 +265,7 @@
         const txt = code.join('\n');
         if (lang === 'mermaid') {
           const idx = DIAGRAMS.push(txt) - 1;
-          out.push(`<figure class="diagram is-loading" data-diagram="${idx}" role="img" aria-label="Diagram">Loading diagram…</figure>`);
+          out.push(`<figure class="diagram" data-diagram="${idx}"></figure>`);
         } else out.push(`<pre><code>${esc(txt)}</code></pre>`);
         continue;
       }
@@ -395,8 +415,9 @@
   const $main = document.getElementById('main');
   const $sidebar = document.getElementById('sidebar');
 
-  function card(c) {
+  function card(c, withIcon) {
     return `<a class="card" href="#/${c.slug}">
+      ${withIcon ? icon(c.slug) : ''}
       ${c.phase ? `<span><span class="tag">Phase ${c.phase}</span></span>` : ''}
       <h3>${esc(c.title)}</h3>
       <p>${c.phase ? inline(c.question) : esc(c.summary)}</p>
@@ -424,14 +445,42 @@
   }
 
   const DEMO = [
-    { label: 'Ambiguous', user: 'How are we doing?', ai: 'Which do you want to look at: active users, conversion or revenue?', note: 'Recovery: offer two or three clear options' },
-    { label: 'Not sure', user: 'Show retention', ai: 'I read this as 30-day retention for the mobile app, last quarter. Is that right?', note: 'Recovery: say what it understood and ask to confirm' },
-    { label: 'Out of scope', user: "Show me the competitor's numbers", ai: 'I only have our internal KPIs. I can compare your product with internal benchmarks instead.', note: 'Recovery: explain the limit, offer an alternative' },
-    { label: 'Passing answer', user: 'Why did conversion drop in March?', ai: 'Conversion fell from 4.1% to 3.4% in March. The likely driver is the checkout change on 6 March: the drop starts that day and only affects mobile.', note: 'Source: KPI data source, 1–31 March. Cause called “likely”, with evidence. (Illustrative numbers)' },
+    { label: 'Ambiguous', route: 'recover', user: 'How are we doing?', ai: 'Which do you want to look at: active users, conversion or revenue?', note: 'Recovery: offer two or three clear options' },
+    { label: 'Not sure', route: 'recover', user: 'Show retention', ai: 'I read this as 30-day retention for the mobile app, last quarter. Is that right?', note: 'Recovery: say what it understood and ask to confirm' },
+    { label: 'Out of scope', route: 'recover', user: "Show me the competitor's numbers", ai: 'I only have our internal KPIs. I can compare your product with internal benchmarks instead.', note: 'Recovery: explain the limit, offer an alternative' },
+    { label: 'Passing answer', route: 'answer', user: 'Why did conversion drop in March?', ai: 'Conversion fell from 4.1% to 3.4% in March. The likely driver is the checkout change on 6 March: the drop starts that day and only affects mobile.', note: 'Source: KPI data source, 1–31 March. Cause called “likely”, with evidence. (Illustrative numbers)' },
   ];
   const NUMBER_WORDS = ['Zero', 'One', 'Two', 'Three', 'Four', 'Five', 'Six'];
 
+  // One turn of the conversation: the check decides between an answer and a recovery that hands the turn back.
+  const TURN_SRC = `flowchart LR
+    U["<b>Asks</b><br>a request in plain words"] --> R["<b>Reads</b><br>what it understood"]
+    R --> C{"Is it clear, in scope and backed by data?"}
+    C -- Yes --> A["<b>Answers</b><br>with source and uncertainty"]
+    C -- No --> RC["<b>Recovers</b><br>asks, confirms or states the limit"]
+    RC -.-> U`;
+  const TURN_CHAPTERS = new Set(['model', 'design']);
+  const TURN_ROUTE = { answer: ['U', 'R', 'C', 'A'], recover: ['U', 'R', 'C', 'RC'] };
+  const mountTurns = (root) => root.querySelectorAll('figure[data-turn]').forEach(f => window.Schemes.mount(f, TURN_SRC));
+
+  // A diagram host: motion.js mounts the spec; the name list shows if it never does.
+  const dgHost = (spec, names) => `<div class="dg" data-dg-spec="${esc(JSON.stringify(spec))}" role="img" aria-label="${esc(spec.alt)}"><ul class="dg-fallback">${names.map(n => `<li>${esc(n)}</li>`).join('')}</ul></div>`;
+
+  // Feedback loops come from the lifecycle diagram's dotted back edges, so the Home loop follows the markdown.
+  function lifecycleLoops() {
+    if (!window.Schemes) return [];
+    for (const src of DIAGRAMS) {
+      const g = window.Schemes.parse(src);
+      if (!g || g.type !== 'flow') continue;
+      const num = (id) => window.Schemes.label(g.nodes.get(id).label).num;
+      if (![...g.nodes.keys()].filter(id => num(id)).length || [...g.nodes.keys()].filter(id => num(id)).length !== CHAPTERS.filter(c => c.phase).length) continue;
+      return g.edges.filter(e => e.dotted && num(e.from) && num(e.to)).map(e => [num(e.from), num(e.to), e.label]);
+    }
+    return [];
+  }
+
   function renderHome() {
+    document.dispatchEvent(new CustomEvent('cadf:leave'));
     document.title = docTitle;
     const items = howToItems();
     const startLines = bySlug.start ? bySlug.start.secs[0].lines : [];
@@ -440,30 +489,37 @@
       .replace(/^A running example follows one (product|case) through every phase:\s*(a\s+)?/i, '');
     const found = CHAPTERS.filter(c => c.group === 'Foundations');
     const hasRoles = Object.keys(roleProfile).length > 0;
+    const phases = CHAPTERS.filter(c => c.phase);
+    const roleNames = ROLES.filter(r => roleProfile[r]);
+    const roleHub = hasRoles && roleNames.length >= 3 ? dgHost({
+      layout: 'hub', alt: `${roleNames.join(', ')} all work on one product.`,
+      center: { label: 'One product' }, spokes: roleNames.map(r => ({ label: r })),
+    }, roleNames) : '';
 
     $main.innerHTML = `
       <section class="home-hero">
-        <div class="wrap">
-          <div>
-            <span class="tag">Guidebook ${esc(version)}</span>
-            <h1>${esc(docName.replace(/ Design Framework$/, ''))}<br>Design Framework.</h1>
+        <div class="wrap hero-grid">
+          <div class="hero-copy">
+            <p class="eyebrow">Guidebook ${esc(version)}${hasRoles ? ` · For ${esc(roleNames.join(', ').replace(/, ([^,]+)$/, ' and $1'))}` : ''}</p>
+            <h1><span class="nb">${esc(docName.replace(/ Design Framework$/, ''))}</span><br>Design Framework</h1>
             <p class="lede">${esc(ucfirst(lede))}</p>
             <div class="btn-row">
               <a class="btn btn--primary" href="#/start">Start reading ${arrow}</a>
-              ${hasRoles ? '<a class="btn btn--outline" href="#/roles">Meet the four roles</a>' : '<a class="btn btn--outline" href="#/lifecycle">See the lifecycle</a>'}
+              <a class="btn btn--outline" href="#/lifecycle">See the lifecycle</a>
             </div>
             <p class="meta">${inline(byline)}</p>
           </div>
-          ${items.length ? `<div class="card panel">
-            <h2>${NUMBER_WORDS[items.length] || items.length} rules shape the work.</h2>
-            <ul class="ticks">${items.map(r => `<li>${tick}<div><b>${inline(r.title)}.</b> <span>${inline(r.text)}</span></div></li>`).join('')}</ul>
-          </div>` : ''}
+          <div class="hero-visual" data-loop></div>
         </div>
+        ${items.length ? `<div class="rules-band"><div class="wrap wrap--block"><div class="rules-strip">
+          <p class="eyebrow">${NUMBER_WORDS[items.length] || items.length} rules for working with this framework</p>
+          <ol style="--n:${items.length}">${items.map((r, i) => `<li><span class="rs-n">${String(i + 1).padStart(2, '0')}</span><b>${inline(r.title)}</b><span>${inline(r.text)}</span></li>`).join('')}</ol>
+        </div></div></div>` : ''}
       </section>
 
       <section class="band" aria-labelledby="g-found">
         <div class="wrap">
-          <h2 id="g-found">Foundations.</h2>
+          <h2 id="g-found">Foundations</h2>
           <p class="sub">Read these first. They explain the lifecycle, who owns what, and the rules every product follows.</p>
           <div class="joined joined--${found.length}">
             ${found.map(c => `<a href="#/${c.slug}">${icon(c.slug)}<h3>${esc(c.title)}</h3><p>${esc(c.summary)}</p><span class="link-arrow">Explore ${arrow}</span></a>`).join('')}
@@ -474,22 +530,28 @@
       ${hasRoles ? `
       <section class="home-section" aria-labelledby="g-roles">
         <div class="wrap">
-          <div class="section-head"><div><h2 id="g-roles">Four roles, one product.</h2>
+          <div class="section-head"><div><h2 id="g-roles">Four roles, one product</h2>
             <p>Each role owns a different question. Every phase shows who leads, who contributes and who reviews.</p></div>
             <a class="btn btn--outline" href="#/roles">How roles work together</a></div>
-          <div class="grid grid--4">${roleCards()}</div>
+          ${roleHub ? `<div class="roles-split"><div class="card panel dg-panel">${roleHub}</div><div class="grid grid--2">${roleCards()}</div></div>`
+            : `<div class="grid grid--4">${roleCards()}</div>`}
         </div>
       </section>` : ''}
 
-      <section class="home-section home-section--alt" aria-labelledby="g-phases">
+      <section class="home-section home-section--alt pd" data-moment="path-draws" aria-labelledby="g-phases">
         <div class="wrap">
-          <div class="section-head"><div><h2 id="g-phases">The seven phases.</h2>
+          <div class="section-head"><div><h2 id="g-phases">The seven phases</h2>
             <p>Each phase answers one key question and ends with an exit gate. Tick the checks as your team passes them; progress is saved in this browser.</p></div>
             <a class="btn btn--outline" href="#/lifecycle">See the lifecycle</a></div>
-          <div class="grid grid--4">
-            ${CHAPTERS.filter(c => c.phase).map(card).join('')}
-            ${bySlug.templates ? `<a class="card" href="#/templates">
-              <span><span class="tag tag--neutral">Template</span></span>
+          <ol class="pd-steps" style="--n:${phases.length}">
+            ${phases.map(c => `<li class="pd-step"><a href="#/${c.slug}"><span class="pd-dot" aria-hidden="true">${c.phase}</span><span class="pd-body">
+              <span class="pd-name"><span class="visually-hidden">Phase ${c.phase}: </span>${esc(c.title)}</span>
+              <span class="pd-q">${inline(c.question)}</span>
+              ${c.lead ? `<span class="pd-lead">Lead: <b>${esc(plain(c.lead))}</b></span>` : ''}</span></a></li>`).join('')}
+          </ol>
+          <div>
+            ${bySlug.templates ? `<a class="card pd-canvas" href="#/templates">
+              <span class="tag tag--neutral">Template</span>
               <h3>AI Use Case Canvas</h3>
               <p>The team's single working document. Each phase fills its own rows.</p>
             </a>` : ''}
@@ -498,33 +560,42 @@
       </section>
 
       <section class="home-section example" aria-labelledby="ex-h">
-        <div class="wrap"><div class="card">
-          <div><h2 id="ex-h">KPI investigation assistant.</h2>
+        <div class="wrap example__grid">
+          <div><p class="eyebrow">Running example</p><h2 id="ex-h">KPI investigation assistant</h2>
             <p>${esc(ucfirst(exampleLine.replace(/^KPI investigation assistant that /i, 'an assistant that ')) || 'One product follows you through every phase.')}</p>
             <a class="link-arrow" href="#/${bySlug.model ? 'model' : 'start'}">See how it's modeled ${arrow}</a></div>
           <div class="chat-demo" aria-live="polite">
             <div class="chat-demo__tabs" role="group" aria-label="Example situations">${DEMO.map((d, i) => `<button type="button" class="chip" data-demo="${i}" aria-pressed="${i === 0}">${d.label}</button>`).join('')}</div>
             <div data-demo-body></div>
           </div>
-        </div></div>
+          <figure class="turn" data-turn></figure>
+        </div>
       </section>
 
       <section class="home-section" style="padding-top:0" aria-labelledby="g-run">
         <div class="wrap">
-          <div class="section-head"><div><h2 id="g-run">Running it.</h2>
+          <div class="section-head"><div><h2 id="g-run">Running it</h2>
             <p>Copy-ready templates, the pilot plan, open questions and the change log.</p></div></div>
-          <div class="grid ${CHAPTERS.filter(c => c.group === 'Running it').length === 2 ? 'grid--2' : 'grid--3'}">${CHAPTERS.filter(c => c.group === 'Running it').map(card).join('')}</div>
+          <div class="grid ${LISTED.filter(c => c.group === 'Running it').length === 2 ? 'grid--2' : 'grid--3'}">${LISTED.filter(c => c.group === 'Running it').map(c => card(c, true)).join('')}</div>
         </div>
       </section>`;
 
     const body = $main.querySelector('[data-demo-body]');
+    const turnEl = $main.querySelector('figure[data-turn]');
+    const turn = turnEl && window.Schemes ? window.Schemes.mount(turnEl, TURN_SRC) : null;
     const show = (i) => {
       const d = DEMO[i];
+      if (turn) turn.setRoute(TURN_ROUTE[d.route]);
       body.innerHTML = `<div style="display:grid;gap:12px"><div class="bubble bubble--user">${esc(d.user)}</div><div class="bubble bubble--ai">${esc(d.ai)}<small>${esc(d.note)}</small></div></div>`;
       $main.querySelectorAll('[data-demo]').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.demo === i)));
     };
     $main.querySelectorAll('[data-demo]').forEach(b => b.addEventListener('click', () => show(+b.dataset.demo)));
     show(0);
+    const loopEl = $main.querySelector('[data-loop]');
+    if (loopEl && window.Schemes) {
+      window.Schemes.sweep();
+      window.Schemes.loop(loopEl, phases.map(c => ({ num: c.phase, title: c.title, question: plain(c.question), href: '#/' + c.slug })), lifecycleLoops());
+    }
     document.dispatchEvent(new CustomEvent('cadf:render', { detail: { chapter: null } }));
   }
 
@@ -532,24 +603,29 @@
     const leads = phaseLeads[c.phase];
     if (!leads && !Object.keys(c.who || {}).length) return '';
     const strip = ROLES.map(r => {
-      const sym = leads && leads[r];
-      return `<div><b>${esc(r)}</b><small>${sym ? `${cellHtml(sym)} ${SYMBOLS[sym] ? SYMBOLS[sym][1] : ''}` : '&nbsp;'}</small></div>`;
+      const sym = ((leads && leads[r]) || '').trim();
+      return `<div class="${SYMBOLS[sym] ? 'is-' + SYMBOLS[sym][0] : ''}"><b>${esc(r)}</b><small>${SYMBOLS[sym] ? `${cellHtml(sym)} ${SYMBOLS[sym][1]}` : '&nbsp;'}</small></div>`;
     }).join('');
     return `<section class="card role-panel" aria-label="Roles in this phase">
-      <div class="role-panel__head"><h3>Who does what in this phase</h3></div>
+      <div class="role-panel__head"><h3>Who does what in this phase</h3><a href="#/roles">All phases</a></div>
       <div class="role-strip">${strip}</div></section>`;
   }
 
   function renderChapter(c, sectionId, tplKey) {
+    document.dispatchEvent(new CustomEvent('cadf:leave'));
     const isTpl = c === tplChapter && c.tools.length > 0;
     const tool = isTpl ? c.tools.find(t => t.key === tplKey) || null : null;
     document.title = `${tool ? tool.label + ' · ' : ''}${c.title} · ${docTitle}`;
     const lede = c.phase ? inline(c.goal || '') : esc(c.summary || '');
     const facts = c.phase && c.facts.length
-      ? `<div class="hero-facts">${c.facts.map(f => `<div class="card hero-fact"><b>${esc(f.label)}</b><span>${inline(f.value)}</span></div>`).join('')}</div>` : '';
+      ? `<dl class="hero-meta">${c.facts.map(f => `<div><dt>${esc(f.label)}</dt><dd>${inline(f.value)}</dd></div>`).join('')}</dl>` : '';
     const phaseCount = CHAPTERS.filter(x => x.phase).length;
+    const rail = c.phase ? `<nav class="rail" aria-label="Lifecycle"><ol>${CHAPTERS.filter(x => x.phase).map(x => {
+      const st = x.phase === c.phase ? 'is-cur' : x.phase < c.phase ? 'is-past' : '';
+      return `<li class="${st}"><a href="#/${x.slug}"${st === 'is-cur' ? ' aria-current="step"' : ''} title="${esc(x.title)}"><span class="visually-hidden">Phase ${x.phase}: ${esc(x.title)}</span></a></li>`;
+    }).join('')}</ol><span class="rail__label">Phase ${String(c.phase).padStart(2, '0')} / ${String(phaseCount).padStart(2, '0')}</span></nav>` : '';
     const chap = (x) => x && { href: '#/' + x.slug, title: x.title };
-    let prev = chap(CHAPTERS[c.index - 1]), next = chap(CHAPTERS[c.index + 1]);
+    let prev = chap(LISTED[LISTED.indexOf(c) - 1]), next = chap(LISTED[LISTED.indexOf(c) + 1]);
     let crumb = `<span aria-current="page">${esc(c.title)}</span>`, tabs = '', body = c.html;
     if (isTpl) {
       const seq = [{ key: '', label: 'Overview' }, ...c.tools];
@@ -569,8 +645,8 @@
       <section class="chapter-hero${isTpl ? ' chapter-hero--tabs' : ''}">
         <div class="chapter-hero__inner">
           <nav class="breadcrumb" aria-label="Breadcrumb"><a href="#/">Chapters</a>${chevron}<span>${esc(c.group)}</span>${chevron}${crumb}</nav>
-          <span class="tag">${c.phase ? `Phase ${c.phase} of ${phaseCount}` : esc(c.group)}</span>
-          <h1>${esc(c.title)}.</h1>
+          ${rail || `<p class="eyebrow">${esc(c.group)}</p>`}
+          <h1>${c.phase ? `<span class="ch-num">${String(c.phase).padStart(2, '0')}</span> ` : ''}${esc(c.title)}</h1>
           ${tool ? '' : `<p class="lede">${lede}</p>`}
           ${facts}
           ${tabs}
@@ -578,6 +654,7 @@
       </section>
       <article class="article${tool && tool.key === 'evaluation' ? ' article--wide' : ''}">
         ${c.phase ? rolePanel(c) : ''}
+        ${TURN_CHAPTERS.has(c.slug) ? '<figure class="turn" data-turn></figure>' : ''}
         ${body}
       </article>
       <nav class="pager" aria-label="Chapter navigation">
@@ -598,7 +675,7 @@
   }
 
   function renderSidebar(current) {
-    const groups = [...new Set(CHAPTERS.map(c => c.group))];
+    const groups = [...new Set(LISTED.map(c => c.group))];
     const here = currentRoute().slug;
     const views = Object.entries(VIEWS);
     $sidebar.innerHTML = (views.length ? `
@@ -606,7 +683,7 @@
         ${views.map(([slug, v]) => `<li class="${here === slug ? 'is-current' : ''}"><a href="#/${slug}"${here === slug ? ' aria-current="page"' : ''}><span class="num">•</span><span>${esc(v.title)}</span></a></li>`).join('')}
       </ol></div>` : '') + groups.map(g => `
       <div class="sidebar__group"><p class="sidebar__group-title">${esc(g)}</p><ol>
-        ${CHAPTERS.filter(c => c.group === g).map(c => {
+        ${LISTED.filter(c => c.group === g).map(c => {
           const p = progressOf(c);
           const isCur = current && c.slug === current.slug;
           const toc = isCur && c === tplChapter && c.tools.length ? tplToc(c)
@@ -661,9 +738,20 @@
       refreshAfterCheck();
     }));
     $main.querySelectorAll('.callout--gate').forEach(g => {
-      if (!g.querySelector('.gate-done')) g.insertAdjacentHTML('beforeend', `<div class="gate-done" role="status">${svg('<path d="M20 6 9 17l-5-5"/>')}Gate passed. Move on to the next phase.</div>`);
+      const c = bySlug[currentRoute().slug], nx = c && c.phase && phaseByNum[c.phase + 1];
+      const go = nx ? ` <a class="link-arrow" href="#/${nx.slug}">Phase ${nx.phase}: ${esc(nx.title)} ${arrow}</a>` : '';
+      if (!g.querySelector('.gate-done')) g.insertAdjacentHTML('beforeend', `<div class="gate-done" role="status">${svg('<path d="M20 6 9 17l-5-5"/>')}<span>Gate passed.${nx ? '' : ' The lifecycle is complete.'}</span>${go}</div>`);
+      const bar = g.querySelector('.gate-progress .progress');
+      const n = g.querySelectorAll('input[data-check]').length;
+      if (bar && n && !g.querySelector('.gate-ring')) bar.outerHTML = gateRing(n);
     });
     updateGates();
+  }
+  // n arcs round a circle with small gaps; each fills as its check is ticked.
+  function gateRing(n) {
+    const r = 13, C = 2 * Math.PI * r, gap = n > 1 ? Math.min(3, C / n * 0.25) : 0, seg = C / n - gap;
+    return `<svg class="gate-ring" viewBox="0 0 36 36" width="36" height="36" aria-hidden="true">${Array.from({ length: n }, (_, i) =>
+      `<circle cx="18" cy="18" r="${r}" pathLength="${C.toFixed(2)}" stroke-dasharray="${seg.toFixed(2)} ${(C - seg).toFixed(2)}" stroke-dashoffset="${(-i * C / n).toFixed(2)}" />`).join('')}</svg>`;
   }
   function updateGates() {
     $main.querySelectorAll('.callout--gate').forEach(g => {
@@ -673,114 +761,27 @@
       if (count) count.textContent = `${done} of ${boxes.length} checks`;
       const bar = g.querySelector('.progress > span');
       if (bar) bar.style.width = (boxes.length ? done / boxes.length * 100 : 0) + '%';
+      g.querySelectorAll('.gate-ring circle').forEach((s, i) => s.classList.toggle('is-on', i < done));
       g.classList.toggle('is-complete', boxes.length > 0 && done === boxes.length);
     });
   }
 
   /* ------------------------------------------------------------------
-     Diagrams (Mermaid, themed to xDS, re-rendered on theme change)
+     Diagrams (schemes.js draws each mermaid block natively)
      ------------------------------------------------------------------ */
-  let mermaidPromise = null;
-  let hasElk = false;
-  const loadMermaid = () => (mermaidPromise ||= import(MERMAID_LOCAL).catch(() => import(MERMAID_CDN)).then(async m => {
-    const mermaid = m.default || m;
-    try {
-      const elk = await import(ELK_LOCAL).catch(() => import(ELK_CDN));
-      mermaid.registerLayoutLoaders(elk.default || elk);
-      hasElk = true;
-    } catch { /* fall back to dagre with stepped edges */ }
-    return mermaid;
-  }));
-  const isDark = () => document.documentElement.classList.contains('dark');
-  function mermaidConfig() {
-    const font = getComputedStyle(document.body).fontFamily;
-    const common = { fontFamily: font, fontSize: '16px' };
-    const vars = isDark() ? {
-      darkMode: true, background: '#161616', primaryColor: '#242424', primaryTextColor: '#fafafa', primaryBorderColor: '#4f4f4f',
-      secondaryColor: '#303030', tertiaryColor: '#1b1b1b', lineColor: '#949494', textColor: '#fafafa', mainBkg: '#242424', nodeBorder: '#4f4f4f',
-      clusterBkg: '#1b1b1b', clusterBorder: '#3d3d3d', edgeLabelBackground: '#161616', titleColor: '#fafafa',
-      actorBkg: '#242424', actorBorder: '#4f4f4f', actorTextColor: '#fafafa', actorLineColor: '#4f4f4f', signalColor: '#bdbdbd', signalTextColor: '#fafafa',
-      labelBoxBkgColor: '#242424', labelBoxBorderColor: '#4f4f4f', labelTextColor: '#fafafa', noteBkgColor: '#303030', noteBorderColor: '#4f4f4f', noteTextColor: '#fafafa',
-    } : {
-      background: '#ffffff', primaryColor: '#ffffff', primaryTextColor: '#161616', primaryBorderColor: '#cfcfcf',
-      secondaryColor: '#f5f5f5', tertiaryColor: '#fafafa', lineColor: '#949494', textColor: '#161616', mainBkg: '#ffffff', nodeBorder: '#cfcfcf',
-      clusterBkg: '#fafafa', clusterBorder: '#e5e5e5', edgeLabelBackground: '#ffffff', titleColor: '#161616',
-      actorBkg: '#ffffff', actorBorder: '#cfcfcf', actorTextColor: '#161616', actorLineColor: '#cfcfcf', signalColor: '#4f4f4f', signalTextColor: '#161616',
-      labelBoxBkgColor: '#ffffff', labelBoxBorderColor: '#cfcfcf', labelTextColor: '#161616', noteBkgColor: '#f5f5f5', noteBorderColor: '#e5e5e5', noteTextColor: '#161616',
-    };
-    return {
-      startOnLoad: false, securityLevel: 'strict', theme: 'base', fontFamily: font,
-      layout: hasElk ? 'elk' : 'dagre',
-      elk: { nodePlacementStrategy: 'BRANDES_KOEPF', mergeEdges: true, cycleBreakingStrategy: 'MODEL_ORDER' },
-      flowchart: { htmlLabels: true, curve: hasElk ? 'linear' : 'step', padding: 14, nodeSpacing: 36, rankSpacing: 44, useMaxWidth: true },
-      sequence: { useMaxWidth: true, mirrorActors: false },
-      themeVariables: { ...common, ...vars },
-    };
-  }
-  let renderSeq = 0;
-  async function renderDiagrams() {
-    const figs = [...$main.querySelectorAll('[data-diagram]')];
-    if (!figs.length) return;
-    const seq = ++renderSeq;
-    let mermaid;
-    try { mermaid = await loadMermaid(); } catch (e) {
-      mermaidPromise = null;
-      figs.forEach(f => {
-        f.classList.remove('is-loading');
-        f.innerHTML = `<pre><code>${esc(DIAGRAMS[+f.dataset.diagram])}</code></pre><p class="diagram__note">This diagram needs the Mermaid library. Add <code>vendor/mermaid.esm.min.mjs</code> to the portal, or open it with internet access.</p>`;
-      });
-      return;
-    }
-    mermaid.initialize(mermaidConfig());
-    for (const f of figs) {
-      if (seq !== renderSeq || !f.isConnected) return;
-      const src = DIAGRAMS[+f.dataset.diagram];
-      try {
-        const { svg: out } = await mermaid.render(`mmd-${seq}-${f.dataset.diagram}`, src);
-        if (seq !== renderSeq || !f.isConnected) return;
-        f.classList.remove('is-loading');
-        f.innerHTML = out;
-        fitDiagram(f);
-        f.setAttribute('aria-label', 'Diagram: ' + src.replace(/<[^>]+>/g, ' ').replace(/[^\w\s·?,.'/-]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 240));
-        linkPhaseNodes(f);
-      } catch (e) {
-        f.classList.remove('is-loading');
-        f.innerHTML = `<pre><code>${esc(src)}</code></pre><p class="diagram__note">This diagram couldn't be drawn.</p>`;
-      }
-    }
-  }
-  // Wide diagrams would shrink to unreadable text; keep at least 75% of
-  // natural size and let the frame scroll sideways instead.
-  function fitDiagram(fig) {
-    const s = fig.querySelector('svg');
-    const vb = s && s.viewBox && s.viewBox.baseVal;
-    if (!vb || !vb.width) return;
-    const avail = fig.clientWidth - 32;
-    const minW = vb.width * 0.75;
-    if (minW > avail) {
-      s.style.maxWidth = 'none';
-      s.style.maxHeight = 'none';
-      s.style.width = Math.round(minW) + 'px';
-      fig.classList.add('is-wide');
-    }
-  }
-  function linkPhaseNodes(fig) {
-    fig.querySelectorAll('g.node').forEach(g => {
-      const text = (g.textContent || '').trim();
-      const m = /^(\d)\s*·\s*/.exec(text);
-      const c = m && phaseByNum[m[1]];
-      if (!c || !text.slice(m[0].length).toLowerCase().startsWith(c.title.toLowerCase())) return;
-      g.classList.add('is-link');
-      g.setAttribute('role', 'link');
-      g.setAttribute('tabindex', '0');
-      g.setAttribute('aria-label', `Go to phase ${c.phase}: ${c.title}`);
-      const go = () => { location.hash = '#/' + c.slug; };
-      g.addEventListener('click', go);
-      g.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } });
-    });
+  const phaseLink = (num, title) => {
+    const c = phaseByNum[num];
+    return c && title.toLowerCase().startsWith(c.title.toLowerCase()) ? '#/' + c.slug : null;
+  };
+  function renderDiagrams() {
+    if (!window.Schemes) return;
+    window.Schemes.sweep();
+    $main.querySelectorAll('figure[data-diagram]').forEach(f => window.Schemes.mount(f, DIAGRAMS[+f.dataset.diagram], { link: phaseLink }));
+    mountTurns($main);
   }
 
   /* Theme toggle */
+  const isDark = () => document.documentElement.classList.contains('dark');
   const $theme = document.querySelector('.theme-toggle');
   function syncThemeButton() {
     const d = isDark();
@@ -792,8 +793,6 @@
     document.documentElement.classList.toggle('dark');
     store.set(STORE_THEME, isDark() ? 'dark' : 'light');
     syncThemeButton();
-    $main.querySelectorAll('[data-diagram]').forEach(f => { f.classList.add('is-loading'); f.textContent = 'Loading diagram…'; });
-    renderDiagrams();
   });
   syncThemeButton();
 
@@ -879,8 +878,7 @@
 
   /* Footer */
   document.getElementById('footer').innerHTML = `
-    <span>${esc(docTitle)} · ${inline(byline)}</span>
-    <span>Styled with the xDS design system.${bySlug.about ? ' <a href="#/about">What changed</a>' : ''}</span>`;
+    <span>${esc(docTitle)} · ${inline(byline)}</span>`;
 
   /* ------------------------------------------------------------------
      Routing
@@ -901,6 +899,7 @@
       lastSlug = slug;
       document.title = `${view.title} · ${docTitle}`;
       if (observer) observer.disconnect();
+      document.dispatchEvent(new CustomEvent('cadf:leave'));
       view.render($main, section);
       document.dispatchEvent(new CustomEvent('cadf:render', { detail: { chapter: null, view: slug } }));
       window.scrollTo(0, 0);

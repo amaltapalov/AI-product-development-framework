@@ -52,9 +52,6 @@
     if (m) { cur = { name: stripNum(m[1]), raw: m[1].trim(), lines: [] }; sections.push(cur); continue; }
     (cur ? cur.lines : preamble).push(line);
   }
-  // Templates are being reworked on the canvas-simplify-v1.3 branch; hidden on main until that merges.
-  const tplAt = sections.findIndex(s => /^Templates/i.test(s.name));
-  if (tplAt >= 0) sections.splice(tplAt, 1);
   const oneSentence = (() => {
     const l = preamble.find(x => /^>\s*\*\*In one sentence:?\*\*/i.test(x));
     return l ? plain(l.replace(/^>\s*\*\*In one sentence:?\*\*\s*:?\s*/i, '')) : '';
@@ -615,20 +612,16 @@
           const toc = isCur && c === tplChapter && c.tools.length ? tplToc(c)
             : isCur && c.toc.length ? `<ul class="toc">${c.toc.map(t => `<li><a href="#/${c.slug}/${t.id}" data-toc="${t.id}"${t.level === 3 && c.secs.length > 1 ? ' style="padding-left:18px"' : ''}>${esc(t.text)}</a></li>`).join('')}</ul>` : '';
           const done = p.total && p.done === p.total ? `<span class="done" title="All checks done">${svg('<path d="M20 6 9 17l-5-5"/>', 14)}</span>` : '';
-          // Templates marks the exact route in its sub-list; the chapter link only marks the section.
-          const cur = !isCur ? '' : c === tplChapter && c.tools.length ? ' aria-current="true"' : ' aria-current="page"';
-          return `<li class="${isCur ? 'is-current' : ''}"><a href="#/${c.slug}"${cur}><span class="num">${c.num}</span><span>${esc(c.title)}</span>${done}</a>${toc}</li>`;
+          return `<li class="${isCur ? 'is-current' : ''}"><a href="#/${c.slug}"${isCur ? ' aria-current="page"' : ''}><span class="num">${c.num}</span><span>${esc(c.title)}</span>${done}</a>${toc}</li>`;
         }).join('')}
       </ol></div>`).join('');
   }
   function tplToc(c) {
     const key = tplResolve(currentRoute().section).key;
-    const phases = key === 'canvas' && window.CADF && window.CADF.canvasPhases ? window.CADF.canvasPhases() : [];
     const items = [{ key: '', label: 'Overview' }, ...c.tools];
     return `<ul class="toc">${items.map(t => {
       const on = t.key === key;
-      const sub = on && phases.length ? `<ul class="toc toc--sub">${phases.map(p => `<li><a href="#/templates/canvas/${slugify(p.title)}" data-toc="ws-phase-${slugify(p.title)}"><span>${esc(p.title)}</span><span class="toc-count" data-cv-mini="${esc(p.title)}">${p.agreed}/${p.n}</span></a></li>`).join('')}</ul>` : '';
-      return `<li><a href="#/templates${t.key ? '/' + t.key : ''}"${on ? ' class="is-active" aria-current="page"' : ''}>${esc(t.label)}</a>${sub}</li>`;
+      return `<li><a href="#/templates${t.key ? '/' + t.key : ''}"${on ? ' class="is-active" aria-current="page"' : ''}>${esc(t.label)}</a></li>`;
     }).join('')}</ul>`;
   }
 
@@ -918,7 +911,7 @@
     if (c === tplChapter && c.tools.length) {
       const t = tplResolve(section);
       if (t.moved) history.replaceState(null, '', '#/templates' + (t.key ? '/' + t.key : ''));
-      const target = sub && t.key && !t.moved ? 'ws-phase-' + sub : '';
+      const target = sub && t.key && !t.moved ? 'q-' + sub : '';
       if (lastSlug === slug && lastTpl === t.key && target) {
         const el = document.getElementById(target);
         if (el) { el.scrollIntoView(); return; }
@@ -943,7 +936,6 @@
     esc, inline, plain, slugify, svg, store, tablesIn, roleOf, bySlug, CHAPTERS, ROLES, docTitle, version,
     sections, oneSentence, phaseByNum, ROLE_ICONS,
     current: () => bySlug[currentRoute().slug] || null,
-    refreshNav() { const c = bySlug[currentRoute().slug]; if (c) { renderSidebar(c); watchScroll(); } },
     registerView(slug, view) {
       VIEWS[slug] = view;
       if (currentRoute().slug === slug) { lastSlug = null; route(); }

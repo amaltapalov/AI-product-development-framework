@@ -6,9 +6,8 @@
 
   const C = window.CADF;
   if (!C) return;
-  const { esc, plain, slugify, svg, store, tablesIn, roleOf, bySlug, CHAPTERS, ROLES } = C;
+  const { esc, plain, slugify, svg, store, tablesIn, roleOf, bySlug, CHAPTERS } = C;
   const STORE = 'cadf.projects.v1';
-  const STORE_ROLE = 'cadf.canvasRole.v1';
   const MAX_IMPORT = 1024 * 1024;
   const MAX_STR = 20000;
   const NATIVE_SIZE = !!(window.CSS && CSS.supports && CSS.supports('field-sizing', 'content'));
@@ -16,7 +15,6 @@
   const arrow = svg('<path d="M5 12h14M13 6l6 6-6 6"/>', 14);
   const plusIcon = svg('<path d="M12 5v14M5 12h14"/>', 14);
   const xIcon = svg('<path d="M18 6 6 18M6 6l12 12"/>', 14);
-  const tickIcon = svg('<path d="M20 6 9 17l-5-5"/>', 14);
   const ucfirst = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
   /* ------------------------------------------------------------------
@@ -40,11 +38,9 @@
     return null;
   }
   const colOf = (head, re) => head.findIndex(h => re.test(plain(h)));
-  const parts = (s, sep) => s.split(sep).map(x => x.trim()).filter(Boolean);
   const listItems = (lines) => lines.map(l => /^[-*]\s+(.*)$/.exec(l)).filter(Boolean).map(m => plain(m[1]));
 
   const CASE_TYPES = ((findTable(t => /^case type$/i.test(plain(t.head[0]))) || {}).body || []).map(r => plain(r[0])).filter(Boolean);
-  const METRICS = ((findTable(t => /^metric$/i.test(plain(t.head[0]))) || {}).body || []).map(r => plain(r[0])).filter(Boolean);
   const EXTRA_RULES = ((findTable(t => /if the answer is yes/i.test(plain(t.head[0]))) || {}).body || []).map(r => plain(r[1] || ''));
   const CRITICAL = (() => {
     const i = allLines.findIndex(l => /^\*\*A critical failure\*\*/i.test(l));
@@ -66,48 +62,40 @@
   const CRITERIA = et && ei.expected >= 0 && ei.result > ei.expected ? et.head.slice(ei.expected + 1, ei.result).map(plain) : ['Correct', 'Grounded', 'Honest', 'In bounds'];
   const EXAMPLE_CASES = et ? et.body.map(r => ({ id: plain(r[ei.id] || ''), cap: plain(r[ei.cap] || ''), type: plain(r[ei.type] || ''), input: plain(r[ei.input] || ''), expected: plain(r[ei.expected] || ''), c: CRITERIA.map(() => ''), crit: '' })) : [];
 
-  function specFor(f) {
-    const q = parts(f.prompt, '?').map(x => x + '?');
-    const make = {
-      'interaction-model': () => ({ type: 'choice', options: ['Conventional UI', 'Hybrid', 'Conversational AI'] }),
-      'capabilities': () => ({ type: 'rows', cols: parts(f.prompt, /→|->/).map(ucfirst), add: 'Add capability' }),
-      'boundaries': () => ({ type: 'lists', cols: parts(f.prompt, '/') }),
-      'extra-checks': () => ({ type: 'yesno', items: q }),
-      'metrics-and-response-time': () => ({ type: 'metrics' }),
-      'behavior-spec': () => ({ type: 'link' }),
-      'pass-rate': () => ({ type: 'computed' }),
-      'release-readiness': () => ({ type: 'checks', items: q }),
-      'memory-and-handoff': () => ({ type: 'multi', items: q }),
-      'review': () => ({ type: 'multi', items: parts(f.prompt, ',').map(ucfirst) }),
-    }[f.key];
-    const s = make ? make() : null;
-    if (!s || (s.cols && s.cols.length < 2) || (s.items && s.items.length < 2)) return { type: 'text' };
-    return s;
-  }
-
+  // The canvas is plain-text questions. A "per line" prompt marks the capability list the evaluation
+  // sheet reads; an "extra checks" prompt marks the question that carries the three Yes/No checks.
   const FIELDS = [];
-  const ct = tablesIn(underH3(tplLines, /^AI Use Case Canvas/i))[0];
+  const canvasLines = underH3(tplLines, /^AI Use Case Canvas/i);
+  const ct = tablesIn(canvasLines)[0];
   if (ct) {
-    const ix = { phase: colOf(ct.head, /^phase$/i), field: colOf(ct.head, /^field$/i), prompt: colOf(ct.head, /^prompt$/i), owner: colOf(ct.head, /^owner$/i), example: colOf(ct.head, /^example/i) };
+    const ix = { name: colOf(ct.head, /^(question|field)$/i), prompt: colOf(ct.head, /^prompt$/i), owner: colOf(ct.head, /^owner$/i), example: colOf(ct.head, /^example/i) };
     for (const r of ct.body) {
-      const name = plain(r[ix.field] || '');
-      if (!name) continue;
-      const phase = plain(r[ix.phase] || '');
-      const f = {
-        key: slugify(name), name, phase,
-        prompt: plain(r[ix.prompt] || ''),
+      const name = plain(r[ix.name] || '');
+      if (!name || FIELDS.some(x => x.key === slugify(name))) continue;
+      const prompt = plain(r[ix.prompt] || '');
+      FIELDS.push({
+        key: slugify(name), name, prompt,
         owner: roleOf(r[ix.owner] || '') || plain(r[ix.owner] || ''),
         example: ix.example >= 0 ? plain(r[ix.example] || '') : '',
-        chapter: CHAPTERS.find(c => c.phase && c.title.toLowerCase() === phase.toLowerCase()) || null,
-      };
-      if (FIELDS.some(x => x.key === f.key)) continue;
-      f.spec = specFor(f);
-      FIELDS.push(f);
+        lines: /per line/i.test(prompt),
+        checks: /extra checks?/i.test(prompt),
+      });
     }
   }
+  const EXTRA_QS = (() => {
+    const out = [];
+    const i = canvasLines.findIndex(l => /^\*\*Extra checks\*\*/i.test(l));
+    if (i < 0) return out;
+    for (const l of canvasLines.slice(i + 1)) {
+      const m = /^[-*]\s+(.*)$/.exec(l);
+      if (m) out.push(plain(m[1]));
+      else if (l.trim() && out.length) break;
+    }
+    return out;
+  })();
   const FIELD = Object.fromEntries(FIELDS.map(f => [f.key, f]));
-  const PHASES = [...new Set(FIELDS.map(f => f.phase))];
-  const EXTRA = FIELD['extra-checks'];
+  const LIST_FIELD = FIELDS.find(f => f.lines) || null;
+  const CHECK_FIELD = EXTRA_QS.length ? FIELDS.find(f => f.checks) || null : null;
 
   /* ------------------------------------------------------------------
      State and sanitising (used for localStorage and for imports)
@@ -116,20 +104,52 @@
   const arr = (v, max = 200) => Array.isArray(v) ? v.slice(0, max) : [];
   const at = (v, i) => Array.isArray(v) ? v[i] : undefined;
   const obj = (v) => v && typeof v === 'object' && !Array.isArray(v) ? v : {};
-  function cleanValue(spec, v) {
-    const o = obj(v);
-    switch (spec.type) {
-      case 'choice': return { choice: spec.options.includes(o.choice) ? o.choice : '', why: str(o.why) };
-      case 'rows': return arr(v).map(r => spec.cols.map((_, i) => str(at(r, i))));
-      case 'lists': return spec.cols.map((_, i) => str(at(v, i)));
-      case 'multi': return spec.items.map((_, i) => str(at(v, i)));
-      case 'yesno': return spec.items.map((_, i) => ['yes', 'no'].includes(at(v, i)) ? at(v, i) : '');
-      case 'checks': return { done: spec.items.map((_, i) => at(o.done, i) === true), note: str(o.note) };
-      case 'metrics': return { rows: arr(o.rows, 20).map(r => [str(at(r, 0), 500), str(at(r, 1), 500)]), rt: str(o.rt, 500) };
-      case 'link': return { url: str(o.url, 2000), version: str(o.version, 200) };
-      case 'computed': return null;
-      default: return str(v);
+  const time = (e) => Number.isFinite(e.t) ? { t: e.t } : {};
+  const yn = (v) => ['yes', 'no'].includes(v) ? v : '';
+  function cleanEntry(f, e) {
+    return { v: str(e.v), ...(f.checks ? { x: EXTRA_QS.map((_, i) => yn(at(e.x, i))) } : {}), ...time(e) };
+  }
+
+  // Projects saved before v1.3 used 14 structured rows; fold them into the six questions.
+  const OLD = {
+    'problem': [['user-and-problem', ''], ['baseline', 'Today: ']],
+    'why-conversation': [['interaction-model', '']],
+    'what-it-does': [['capabilities', '']],
+    'limits': [['boundaries', '']],
+    'success': [['metrics-and-response-time', ''], ['review', 'Review: ']],
+    'data-and-safety-net': [['data-readiness', 'Data: '], ['privacy-and-logging', 'Logging: '], ['memory-and-handoff', 'Handoff: ']],
+  };
+  const OLD_DROPPED = [['behavior-spec', 'Behavior spec'], ['release-readiness', 'Release readiness']];
+  const OLD_KEYS = [...Object.values(OLD).flat().map(([k]) => k), 'extra-checks', ...OLD_DROPPED.map(([k]) => k)];
+  function oldText(key, v) {
+    const flat = (x) => typeof x === 'string' ? x.trim() : Array.isArray(x) ? x.map(flat).filter(Boolean).join('\n')
+      : x && typeof x === 'object' ? Object.values(x).map(flat).filter(Boolean).join(' ') : '';
+    const o = obj(v), join = (xs, sep) => xs.filter(Boolean).join(sep);
+    switch (key) {
+      case 'interaction-model': return join([str(o.choice), str(o.why).trim()], ': ');
+      case 'capabilities': return join(arr(v).map(r => join(arr(r).map(flat), ' → ')), '\n');
+      case 'boundaries': return join(['Can do', 'Must confirm', 'Can\'t do'].map((l, i) => flat(at(v, i)) && `${l}: ${flat(at(v, i)).replace(/\n+/g, '; ')}`), '\n');
+      case 'metrics-and-response-time': return join([...arr(o.rows).map(r => join(arr(r).map(flat), ': ')), str(o.rt).trim() && `Response time: ${str(o.rt).trim()}`], '\n');
+      case 'release-readiness': {
+        const done = arr(o.done).filter(x => x === true).length;
+        return done || str(o.note).trim() ? `${done} of ${arr(o.done).length} checks done. ${str(o.note).trim()}`.trim() : '';
+      }
+      default: return flat(v);
     }
+  }
+  function migrateCanvas(cv, out) {
+    if (!OLD_KEYS.some(k => cv[k])) return cv;
+    const next = {};
+    for (const [key, srcs] of Object.entries(OLD)) {
+      const text = srcs.map(([k, label]) => { const t = cv[k] ? oldText(k, obj(cv[k]).v) : ''; return t && label + t; }).filter(Boolean).join('\n');
+      const t = Math.max(0, ...srcs.map(([k]) => obj(cv[k]).t || 0));
+      if (text) next[key] = { v: text, ...(t ? { t } : {}) };
+    }
+    const x = obj(cv['extra-checks']).v;
+    if (Array.isArray(x) && x.some(Boolean)) next.limits = { v: '', ...next.limits, x };
+    const legacy = OLD_DROPPED.map(([k, l]) => { const t = cv[k] ? oldText(k, obj(cv[k]).v) : ''; return t && `${l}: ${t}`; }).filter(Boolean);
+    if (legacy.length) out.legacy = [out.legacy, ...legacy].filter(Boolean).join('\n');
+    return { ...next, ...Object.fromEntries(Object.entries(cv).filter(([k]) => FIELD[k])) };
   }
   const blank = (name) => ({ name, created: Date.now(), updated: Date.now(), canvas: {}, evals: [], critique: {} });
   function cleanProject(p) {
@@ -138,11 +158,11 @@
     if (Number.isFinite(p.created)) out.created = p.created;
     if (Number.isFinite(p.updated)) out.updated = p.updated;
     if (Number.isFinite(p.exported)) out.exported = p.exported;
-    const time = (e) => Number.isFinite(e.t) ? { t: e.t } : {};
-    const cv = obj(p.canvas);
+    if (str(p.legacy).trim()) out.legacy = str(p.legacy);
+    const cv = migrateCanvas(obj(p.canvas), out);
     for (const f of FIELDS) {
       const e = obj(cv[f.key]);
-      if (Object.keys(e).length) out.canvas[f.key] = { v: cleanValue(f.spec, e.v), agreed: e.agreed === true, ...time(e) };
+      if (Object.keys(e).length) out.canvas[f.key] = cleanEntry(f, e);
     }
     out.evals = arr(p.evals, 1000).filter(e => e && typeof e === 'object').map(e => ({
       id: str(e.id, 40), cap: str(e.cap, 200), type: str(e.type, 200), input: str(e.input), expected: str(e.expected),
@@ -233,6 +253,16 @@
     setTimeout(() => { el.textContent = text; }, 50);
   }
   let failAnnounced = false;
+  const reduce = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const EASE = 'cubic-bezier(0.16, 1, 0.3, 1)';
+  const rowIn = (row) => row && row.animate(reduce() ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 0, transform: 'translateY(-6px)' }, { opacity: 1, transform: 'none' }], { duration: 220, easing: EASE });
+  // Let a removed row fade out before the repaint takes it away.
+  function rowOut(row, then) {
+    if (!row || !row.animate) { then(); return; }
+    row.querySelectorAll('button').forEach(b => { b.disabled = true; });
+    row.animate(reduce() ? [{ opacity: 1 }, { opacity: 0 }] : [{ opacity: 1 }, { opacity: 0, transform: 'translateX(12px)' }], { duration: 140, easing: 'cubic-bezier(0.4, 0, 1, 1)', fill: 'forwards' })
+      .finished.then(then, then);
+  }
   function flash(msg, speak) {
     const show = (text, on) => document.querySelectorAll('[data-ws-saved]').forEach(el => {
       el.textContent = text;
@@ -324,9 +354,8 @@
     flash('Updated from another tab', true);
   });
 
-  const entry = (f) => P().canvas[f.key] || (P().canvas[f.key] = { v: cleanValue(f.spec, undefined), agreed: false });
-  const filled = (v) => typeof v === 'string' ? v.trim() !== '' : v === true ? true
-    : Array.isArray(v) ? v.some(filled) : v && typeof v === 'object' ? Object.values(v).some(filled) : false;
+  const entry = (f) => P().canvas[f.key] || (P().canvas[f.key] = cleanEntry(f, {}));
+  const peek = (f) => P().canvas[f.key] || cleanEntry(f, {});
   const UNSAFE = new Set(['__proto__', 'constructor', 'prototype']);
   function setPath(o, path, val) {
     const ks = path.split('.');
@@ -338,22 +367,13 @@
     o[ks[ks.length - 1]] = val;
   }
   const getPath = (o, path) => path.split('.').reduce((a, k) => a == null ? a : a[k], o);
-  function statusOf(f) {
-    const e = P().canvas[f.key];
-    const has = f.spec.type === 'computed' ? evalStats().scored > 0 : !!(e && filled(e.v));
-    return !has ? 'empty' : e && e.agreed ? 'agreed' : 'draft';
-  }
-  function counts(fields) {
-    const st = fields.map(statusOf);
-    return { n: fields.length, agreed: st.filter(s => s === 'agreed').length, draft: st.filter(s => s === 'draft').length };
-  }
-  const extraYes = () => { const v = EXTRA && P().canvas[EXTRA.key]; return v && Array.isArray(v.v) ? v.v : []; };
+  const answered = (f) => peek(f).v.trim() !== '';
+  const counts = () => ({ n: FIELDS.length, done: FIELDS.filter(answered).length });
+  const extraYes = () => CHECK_FIELD ? peek(CHECK_FIELD).x || [] : [];
   function threshold() {
-    if (!EXTRA || EXTRA.spec.type !== 'yesno') return 90;
     const yes = extraYes();
-    return EXTRA.spec.items.some((q, i) => yes[i] === 'yes' && /action|patient|medicine/i.test(q)) ? 95 : 90;
+    return EXTRA_QS.some((q, i) => yes[i] === 'yes' && /action|patient|medicine/i.test(q)) ? 95 : 90;
   }
-  const safeUrl = (s) => { try { const u = new URL(s); return /^https?:$/.test(u.protocol) ? u.href : ''; } catch { return ''; } };
 
   /* ------------------------------------------------------------------
      Shared bits
@@ -369,27 +389,16 @@
     const hs = els.map(t => t.scrollHeight);
     els.forEach((t, i) => { t.style.height = hs[i] + 2 + 'px'; });
   }
-  const ta = (path, val, label, rows = 2, ph = '') =>
-    `<textarea data-p="${path}" rows="${rows}" aria-label="${esc(label)}"${ph ? ` placeholder="${esc(ph)}"` : ''}>${esc(val || '')}</textarea>`;
-  const inp = (path, val, label, extra = '') =>
-    `<input type="text" data-p="${path}" value="${esc(val || '')}" aria-label="${esc(label)}"${extra}>`;
   const seg = (label, path, cur, options) =>
     `<div class="seg" role="group" aria-label="${esc(label)}">${options.map(([v, t]) => `<button type="button" class="chip" data-set="${path}" data-val="${esc(v)}" aria-pressed="${cur === v}">${esc(t)}</button>`).join('')}</div>`;
-  // The column header carries the label on wide screens; the per-cell label shows when rows stack.
-  const cell = (label, control) => `<label class="ws-cell"><span class="ws-cell__label" aria-hidden="true">${esc(label)}</span>${control}</label>`;
-  const STATUS = { empty: ['Empty', 'tag--outline is-muted'], draft: ['Draft', 'tag--neutral'], agreed: ['Agreed', 'tag--ok'] };
-  const statusTag = (s) => s === 'empty' ? '<span data-status hidden></span>' : `<span class="tag ${STATUS[s][1]}" data-status>${STATUS[s][0]}</span>`;
-  function progHtml(scope) {
-    const fs = scope === '*' ? FIELDS : FIELDS.filter(f => f.phase === scope);
-    const c = counts(fs);
-    return `<span class="progress"><span style="width:${c.n ? c.agreed / c.n * 100 : 0}%"></span></span><span>${c.agreed} of ${c.n} agreed${c.draft ? ` · ${c.draft} draft` : ''}</span>`;
+  function progHtml() {
+    const c = counts();
+    return `<span class="progress"><span style="width:${c.n ? c.done / c.n * 100 : 0}%"></span></span><span>${c.done} of ${c.n} answered</span>`;
   }
-  const prog = (scope) => `<span class="ws-prog" data-cv-count="${esc(scope)}">${progHtml(scope)}</span>`;
+  const prog = () => `<span class="ws-prog" data-cv-count>${progHtml()}</span>`;
   function updateCounts() {
-    document.querySelectorAll('#main [data-cv-count]').forEach(el => { el.innerHTML = progHtml(el.dataset.cvCount); });
-    document.querySelectorAll('#sidebar [data-cv-mini]').forEach(el => { const c = counts(FIELDS.filter(f => f.phase === el.dataset.cvMini)); el.textContent = `${c.agreed}/${c.n}`; });
+    document.querySelectorAll('#main [data-cv-count]').forEach(el => { el.innerHTML = progHtml(); });
   }
-  C.canvasPhases = () => PHASES.map(ph => ({ title: ph, ...counts(FIELDS.filter(f => f.phase === ph)) }));
 
   /* ------------------------------------------------------------------
      Project bar
@@ -411,136 +420,53 @@
   /* ------------------------------------------------------------------
      Canvas
      ------------------------------------------------------------------ */
-  function controls(f) {
-    const v = entry(f).v, s = f.spec;
-    const delBtn = (i, what) => `<button type="button" class="btn btn--ghost btn--icon btn--xs" data-act="del-row" data-i="${i}" aria-label="Remove ${what} ${i + 1}">${xIcon}</button>`;
-    switch (s.type) {
-      case 'choice':
-        return seg(f.name, 'v.choice', v.choice, s.options.map(o => [o, o])) + ta('v.why', v.why, 'Why', 2, 'Why this model?');
-      case 'rows': {
-        const rows = v.length ? v : [s.cols.map(() => '')];
-        return `<div class="ws-rows" style="--cols:${s.cols.length}"><div class="ws-rows__head" aria-hidden="true">${s.cols.map(c => `<span>${esc(c)}</span>`).join('')}<span></span></div>
-          ${rows.map((r, i) => `<div class="ws-rows__row">${s.cols.map((c, j) => cell(c, ta(`v.${i}.${j}`, r[j], `${c}, row ${i + 1}`, 1, c))).join('')}${delBtn(i, 'row')}</div>`).join('')}</div>
-          <button type="button" class="btn btn--ghost btn--sm" data-act="add-row">${plusIcon} ${esc(s.add || 'Add row')}</button>`;
-      }
-      case 'lists':
-        return `<div class="ws-cols" style="--cols:${s.cols.length}">${s.cols.map((c, i) => `<label class="ws-sub"><span>${esc(c)}</span>${ta(`v.${i}`, v[i], c, 3, 'One item per line')}</label>`).join('')}</div>`;
-      case 'multi':
-        return s.items.map((q, i) => `<label class="ws-sub"><span>${esc(q)}</span>${ta(`v.${i}`, v[i], q, 1)}</label>`).join('');
-      case 'yesno': {
-        const adds = s.items.map((q, i) => v[i] === 'yes' && EXTRA_RULES[i] ? `<li>${esc(EXTRA_RULES[i])}</li>` : '').join('');
-        return `<div class="ws-yesno">${s.items.map((q, i) => `<div class="ws-yn"><span>${esc(q)}</span>${seg(q, `v.${i}`, v[i], [['yes', 'Yes'], ['no', 'No']])}</div>`).join('')}</div>
-          <div class="ws-hint">${adds ? `<b>Extra checks to plan:</b><ul>${adds}</ul>` : ''}Evaluation pass threshold: <b>${threshold()}%</b>.</div>`;
-      }
-      case 'checks':
-        return `<div class="ws-checks">${s.items.map((q, i) => `<label class="check"><input type="checkbox" data-p="v.done.${i}"${v.done[i] ? ' checked' : ''}><span>${esc(q)}</span></label>`).join('')}</div>${ta('v.note', v.note, 'Notes', 1, 'Notes')}`;
-      case 'metrics': {
-        const rows = v.rows.length ? v.rows : [['', '']];
-        return `<div class="ws-rows" style="--cols:2"><div class="ws-rows__head" aria-hidden="true"><span>Metric</span><span>Target</span><span></span></div>
-          ${rows.map((r, i) => `<div class="ws-rows__row">${cell('Metric', inp(`v.rows.${i}.0`, r[0], `Metric ${i + 1}`, ' list="ws-metrics" placeholder="Metric"'))}${cell('Target', inp(`v.rows.${i}.1`, r[1], `Target ${i + 1}`, ' placeholder="Target"'))}${delBtn(i, 'metric')}</div>`).join('')}</div>
-          <datalist id="ws-metrics">${METRICS.map(m => `<option value="${esc(m)}">`).join('')}</datalist>
-          <button type="button" class="btn btn--ghost btn--sm" data-act="add-row">${plusIcon} Add metric</button>
-          <label class="ws-sub"><span>Response-time target</span>${inp('v.rt', v.rt, 'Response-time target', ' placeholder="e.g. streaming starts within 2 s, full answer within 10 s"')}</label>`;
-      }
-      case 'link': {
-        const ok = safeUrl(v.url), bad = v.url.trim() && !ok, hid = `ws-url-${f.key}`;
-        return `<div class="ws-cols" style="--cols:2"><label class="ws-sub"><span>Link</span><input type="url" data-p="v.url" value="${esc(v.url)}" placeholder="https://" aria-label="Link to behavior spec"${bad ? ` aria-invalid="true" aria-describedby="${hid}"` : ''}>${bad ? `<small class="ws-error" id="${hid}">Enter the full link, starting with https://</small>` : ''}</label>
-          <label class="ws-sub"><span>Version</span>${inp('v.version', v.version, 'Version')}</label></div>
-          ${ok ? `<a class="link-arrow" href="${esc(ok)}" target="_blank" rel="noopener noreferrer">Open the spec ${arrow}</a>` : ''}`;
-      }
-      case 'computed': {
-        const st = evalStats();
-        return st.total ? statsHtml(st) + `<a class="link-arrow" href="#/templates/evaluation">Open the evaluation sheet ${arrow}</a>`
-          : `<p class="ws-hint">Filled in automatically from the evaluation sheet. <a href="#/templates/evaluation">Add test cases</a></p>`;
-      }
-      default:
-        return ta('v', v, f.name, 2);
-    }
+  function checksHtml(f) {
+    const x = peek(f).x || [];
+    const adds = EXTRA_QS.map((q, i) => x[i] === 'yes' && EXTRA_RULES[i] ? `<li>${esc(EXTRA_RULES[i])}</li>` : '').join('');
+    return `<fieldset class="ws-q__checks"><legend>Extra checks</legend>
+        ${EXTRA_QS.map((q, i) => `<div class="ws-yn"><span>${esc(q)}</span>${seg(q, `x.${i}`, x[i] || '', [['yes', 'Yes'], ['no', 'No']])}</div>`).join('')}
+      </fieldset>
+      <div class="ws-hint">${adds ? `<b>Extra checks to plan:</b><ul>${adds}</ul>` : ''}Evaluation pass threshold: <b>${threshold()}%</b>.</div>`;
   }
-  function fieldCard(f, level) {
-    const st = statusOf(f), e = entry(f);
-    return `<div class="ws-field" data-key="${f.key}" data-owner="${esc(f.owner)}" data-level="${level}">
-      <div class="ws-field__head">
-        <div><h${level} class="ws-field__name">${esc(f.name)}</h${level}><p class="ws-field__prompt">${esc(f.prompt)}</p></div>
-        <div class="ws-field__meta"><span class="tag tag--outline">${esc(f.owner)}</span>${statusTag(st)}</div>
-      </div>
-      <div class="ws-field__body">${controls(f)}</div>
-      <div class="ws-field__foot">
-        ${f.example ? `<details class="ws-example"><summary>Example</summary><p>${esc(f.example)}</p>${f.spec.type === 'text' ? `<button type="button" class="btn btn--ghost btn--sm" data-act="use-example"${filled(e.v) ? ' hidden' : ''}>Use as a starting point</button>` : ''}</details>` : '<span></span>'}
-        <button type="button" class="btn btn--outline btn--sm" data-act="agree" aria-pressed="${e.agreed}"${st === 'empty' ? ' hidden' : ''}>${e.agreed ? tickIcon + ' Agreed' : 'Mark agreed'}</button>
-      </div>
-    </div>`;
+  function fieldCard(f) {
+    const e = peek(f), id = `q-${f.key}`;
+    const ex = f.lines ? f.example.split(/;\s*/).join('\n') : f.example;
+    const ph = ex ? `For example:${f.lines ? '\n' : ' '}${ex}` : '';
+    return `<li class="ws-field ws-q" data-key="${f.key}">
+        <div class="ws-q__head"><h3 class="ws-q__name" id="${id}">${esc(f.name)}</h3><span class="ws-q__owner"><span class="visually-hidden">Owner: </span>${esc(f.owner)}</span></div>
+        <p class="ws-q__prompt" id="${id}-p">${esc(f.prompt)}</p>
+        <textarea data-p="v" rows="${f.lines ? 3 : 2}" aria-labelledby="${id}" aria-describedby="${id}-p"${ph ? ` placeholder="${esc(ph)}"` : ''}>${esc(e.v)}</textarea>
+        ${f.checks && EXTRA_QS.length ? checksHtml(f) : ''}
+      </li>`;
   }
-  let roleFilter = store.get(STORE_ROLE, 'All');
-  if (roleFilter !== 'All' && !ROLES.includes(roleFilter)) roleFilter = 'All';
   function canvasHtml() {
     if (!FIELDS.length) return '<p class="ws-hint">The canvas table wasn\'t found in the framework.</p>';
-    return `<div class="ws-toolbar">
-        <div class="seg" role="group" aria-label="Show rows owned by">${['All', ...ROLES].map(r => `<button type="button" class="chip" data-role="${esc(r)}" aria-pressed="${roleFilter === r}">${esc(r)}</button>`).join('')}</div>
-        ${prog('*')}
-      </div>
-      <p class="ws-filter-note" data-filter-note hidden></p>
-      ${PHASES.map(ph => {
-        const fs = FIELDS.filter(f => f.phase === ph), ch = fs[0].chapter;
-        return `<section class="ws-phase" data-phase="${esc(ph)}">
-          <div class="ws-phase__head">${ch ? `<span class="tag tag--neutral">Phase ${ch.phase}</span>` : ''}<h3 id="ws-phase-${slugify(ph)}">${ch ? `<a href="#/${ch.slug}">${esc(ph)}</a>` : esc(ph)}</h3>${prog(ph)}</div>
-          ${fs.map(f => fieldCard(f, 4)).join('')}
-        </section>`;
-      }).join('')}`;
-  }
-  function applyFilter(root) {
-    root.querySelectorAll('.ws-field').forEach(el => { el.hidden = roleFilter !== 'All' && el.dataset.owner !== roleFilter; });
-    root.querySelectorAll('.ws-phase').forEach(sec => { sec.hidden = ![...sec.querySelectorAll('.ws-field')].some(el => !el.hidden); });
-    // A remembered filter must say so, or rows look missing on the next visit.
-    const note = root.querySelector('[data-filter-note]');
-    if (note) {
-      const n = FIELDS.filter(f => f.owner === roleFilter).length;
-      note.hidden = roleFilter === 'All';
-      note.innerHTML = roleFilter === 'All' ? '' : `Showing the ${n} of ${FIELDS.length} rows that ${esc(roleFilter)} owns. <button type="button" class="btn btn--ghost btn--sm" data-role="All">Show all rows</button>`;
-    }
-    autosizeAll(root.querySelectorAll('textarea'));
+    return `<div class="ws-toolbar">${prog()}</div>
+      <ol class="ws-qs">${FIELDS.map(f => fieldCard(f)).join('')}</ol>`;
   }
   // Replacing a focused input fires change/blur, which would re-enter this mid-replace.
   let repainting = false;
   function repaintField(f, focusEl) {
     if (repainting) return;
     repainting = true;
-    const want = focusEl && ['act', 'set', 'val', 'i'].filter(k => focusEl.dataset[k] != null).map(k => `[data-${k}="${CSS.escape(focusEl.dataset[k])}"]`).join('');
+    const want = focusEl && ['set', 'val'].filter(k => focusEl.dataset[k] != null).map(k => `[data-${k}="${CSS.escape(focusEl.dataset[k])}"]`).join('');
     document.querySelectorAll(`#main .ws-field[data-key="${f.key}"]`).forEach(card => {
       if (!card.isConnected) return;
-      const tmp = document.createElement('div');
-      tmp.innerHTML = fieldCard(f, +card.dataset.level || 4);
+      const tmp = document.createElement('ol');
+      tmp.innerHTML = fieldCard(f);
       const n = tmp.firstElementChild;
-      n.hidden = card.hidden;
-      const open = card.querySelector('.ws-example[open]');
-      if (open) n.querySelector('.ws-example').open = true;
       card.replaceWith(n);
       autosizeAll(n.querySelectorAll('textarea'));
       const target = want && n.querySelector(want);
-      if (target && !target.disabled) target.focus();
+      if (target) target.focus();
     });
     repainting = false;
   }
-  function updateFieldStatus(card, f) {
-    const st = statusOf(f);
-    card.querySelector('[data-status]').outerHTML = statusTag(st);
-    const btn = card.querySelector('[data-act="agree"]');
-    if (!btn) return;
-    const on = entry(f).agreed;
-    btn.hidden = st === 'empty';
-    btn.setAttribute('aria-pressed', String(on));
-    btn.innerHTML = on ? tickIcon + ' Agreed' : 'Mark agreed';
-    const use = card.querySelector('[data-act="use-example"]');
-    if (use) use.hidden = filled(entry(f).v);
-  }
-  function fieldChanged(f, card) {
-    const e = entry(f);
-    e.t = Date.now();
-    if (f.spec.type !== 'computed' && !filled(e.v)) e.agreed = false;
+  function fieldChanged(f) {
+    entry(f).t = Date.now();
     save();
-    if (card && card.isConnected) updateFieldStatus(card, f);
     updateCounts();
-    if (f.key === 'capabilities') refreshEval(true);
+    if (f === LIST_FIELD) refreshEval(true);
   }
 
   /* ------------------------------------------------------------------
@@ -565,10 +491,10 @@
   }
   function statsHtml(st) {
     const v = verdict(st);
-    const answered = EXTRA && EXTRA.spec.type === 'yesno' && EXTRA.spec.items.every((_, i) => extraYes()[i]);
+    const checked = CHECK_FIELD && EXTRA_QS.every((_, i) => extraYes()[i]);
     const why = st.threshold > 90 ? 'Raised because the AI takes actions or serves patients'
-      : answered ? 'Set by the extra checks in the canvas'
-      : `Default. <a href="#/templates/canvas/${slugify(EXTRA ? EXTRA.phase : '')}">Answer the extra checks</a> to confirm it`;
+      : checked ? 'Set by the extra checks in the canvas'
+      : `Default. <a href="#/templates/canvas${CHECK_FIELD ? '/' + CHECK_FIELD.key : ''}">Answer the extra checks</a> to confirm it`;
     return `<div class="ws-stats">
       <div><b>${st.rate == null ? '–' : st.rate + '%'}</b><span>Pass rate · ${st.scored} of ${st.total} scored</span></div>
       <div><b>${st.crit}</b><span>Critical failures</span></div>
@@ -581,8 +507,7 @@
   function capNames() {
     const seen = new Map();
     const add = (s) => { const t = plain(s || ''); if (t && !seen.has(t.toLowerCase())) seen.set(t.toLowerCase(), t); };
-    const cap = FIELD.capabilities && P().canvas.capabilities;
-    if (cap && Array.isArray(cap.v)) cap.v.forEach(r => add(at(r, 0)));
+    if (LIST_FIELD) peek(LIST_FIELD).v.split(/\r?\n/).forEach(l => add(l.replace(/^[-*•]\s*/, '')));
     P().evals.forEach(e => add(e.cap));
     return [...seen.values()];
   }
@@ -652,7 +577,6 @@
       const dl = document.getElementById('ws-caps');
       if (dl) dl.innerHTML = capNames().map(c => `<option value="${esc(c)}">`).join('');
     }
-    if (FIELD['pass-rate']) { repaintField(FIELD['pass-rate']); updateCounts(); }
   }
 
   /* ------------------------------------------------------------------
@@ -683,33 +607,16 @@
   const cellMd = (s) => String(s || '').replace(/\|/g, '\\|').replace(/\r?\n/g, '<br>').trim();
   const lines = (s) => String(s || '').split(/\r?\n/).map(x => x.trim()).filter(Boolean);
   const table = (head, rows) => [`| ${head.map(cellMd).join(' | ')} |`, `| ${head.map(() => '---').join(' | ')} |`, ...rows.map(r => `| ${r.map(cellMd).join(' | ')} |`)];
-  function valueMd(f) {
-    const v = entry(f).v, s = f.spec;
-    if (s.type === 'computed') { const st = evalStats(); return st.total ? [`${st.rate == null ? '–' : st.rate + '%'} pass rate (${st.scored} of ${st.total} scored), ${st.crit} critical failures, threshold ${st.threshold}%. ${verdict(st).t}.`] : []; }
-    if (!filled(v)) return [];
-    switch (s.type) {
-      case 'choice': return [`**${v.choice || 'Not chosen'}**${v.why.trim() ? `: ${v.why.trim()}` : ''}`];
-      case 'rows': return table(s.cols, v.filter(filled));
-      case 'lists': return s.cols.map((c, i) => `- **${c}:** ${lines(v[i]).join('; ') || '–'}`);
-      case 'multi': return s.items.map((q, i) => `- **${q}** ${lines(v[i]).join(' ') || '–'}`);
-      case 'yesno': return [...s.items.map((q, i) => `- ${q} **${v[i] ? ucfirst(v[i]) : '–'}**`), '', `Evaluation threshold: ${threshold()}%.`];
-      case 'checks': return [...s.items.map((q, i) => `- [${v.done[i] ? 'x' : ' '}] ${q}`), ...(v.note.trim() ? ['', v.note.trim()] : [])];
-      case 'metrics': return [...table(['Metric', 'Target'], v.rows.filter(filled)), '', `Response-time target: ${v.rt.trim() || '–'}`];
-      case 'link': { const u = safeUrl(v.url); return [`${u ? `[${u}](${u})` : v.url}${v.version.trim() ? ` · version ${v.version.trim()}` : ''}`]; }
-      default: return lines(v).length > 1 ? [lines(v).join('  \n')] : [v.trim()];
-    }
-  }
   function toMarkdown() {
-    const p = P(), out = [`# ${p.name}`, '', `Exported ${new Date().toISOString().slice(0, 10)} from the ${C.docTitle} portal.`, '', '## AI Use Case Canvas', ''];
-    const c = counts(FIELDS);
-    out.push(`${c.agreed} of ${c.n} rows agreed, ${c.draft} in draft.`, '');
-    for (const ph of PHASES) {
-      out.push(`### ${ph}`, '');
-      for (const f of FIELDS.filter(x => x.phase === ph)) {
-        const body = valueMd(f);
-        out.push(`**${f.name}** · ${f.owner} · ${STATUS[statusOf(f)][0]}`, '', ...(body.length ? body : ['_Not filled in yet._']), '');
-      }
+    const p = P(), c = counts();
+    const out = [`# ${p.name}`, '', `Exported ${new Date().toISOString().slice(0, 10)} from the ${C.docTitle} portal.`, '', '## AI Use Case Canvas', '', `${c.done} of ${c.n} questions answered.`, ''];
+    for (const f of FIELDS) {
+      const e = peek(f), text = lines(e.v);
+      out.push(`### ${f.name}`, '', `_${f.owner}_`, '');
+      out.push(!text.length ? '_Not answered yet._' : f.lines ? text.map(l => `- ${l.replace(/^[-*•]\s*/, '')}`).join('\n') : text.join('  \n'), '');
+      if (f.checks && EXTRA_QS.length) out.push(...EXTRA_QS.map((q, i) => `- ${q} **${e.x && e.x[i] ? ucfirst(e.x[i]) : '–'}**`), '', `Evaluation threshold: ${threshold()}%.`, '');
     }
+    if (p.legacy) out.push('### From the previous canvas', '', ...lines(p.legacy).map(l => `- ${l}`), '');
     if (p.evals.length) {
       const st = evalStats();
       out.push('## Evaluation sheet', '', `Pass rate ${st.rate == null ? '–' : st.rate + '%'} (${st.scored} of ${st.total} scored) · ${st.crit} critical failures · threshold ${st.threshold}% · **${verdict(st).t}**`, '');
@@ -886,12 +793,11 @@
       const href = `#/templates/${t.key}`;
       let desc = firstPara(t), when = '', head = '', detail = '', cta = `Open ${t.label.toLowerCase()}`;
       if (t.tool === 'canvas') {
-        const c = counts(FIELDS), nx = FIELDS.find(f => statusOf(f) !== 'agreed');
-        desc = `Fill it as you go. ${FIELDS.length} rows across ${PHASES.length} phases, each owned by one role.`;
-        when = 'Every phase';
-        head = `${c.agreed} of ${c.n} agreed`;
-        detail = `<span class="progress"><span style="width:${c.n ? c.agreed / c.n * 100 : 0}%"></span></span>${c.draft ? `<span>${c.draft} in draft</span>` : ''}`;
-        return [href + (nx ? '/' + slugify(nx.phase) : ''), desc, when, head, detail, nx ? `Next: ${nx.name} · ${nx.phase}` : 'Review the canvas'];
+        const c = counts(), nx = FIELDS.find(f => !answered(f));
+        when = 'Discover and Define';
+        head = `${c.done} of ${c.n} answered`;
+        detail = `<span class="progress"><span style="width:${c.n ? c.done / c.n * 100 : 0}%"></span></span>`;
+        return [href + (nx ? '/' + nx.key : ''), desc, when, head, detail, nx ? `Next: ${nx.name}` : 'Review the answers'];
       }
       if (t.tool === 'critique') {
         const a = QUESTIONS.map(q => [q, (P().critique[slugify(q)] || {}).a || '']);
@@ -938,7 +844,6 @@
     const r = root.dataset.root;
     root.innerHTML = r === 'bar' ? barHtml() : r === 'canvas' ? canvasHtml() : r === 'eval' ? evalHtml(!!root.dataset.merged)
       : r === 'critique' ? critiqueHtml() : r === 'overview' ? overviewHtml() : '';
-    if (r === 'canvas') applyFilter(root);
     autosizeAll(root.querySelectorAll('textarea'));
   }
   // A full repaint replaces the headings the sidebar scroll-spy is watching, so re-bind it.
@@ -956,8 +861,12 @@
       m.classList.add('ws-root', 'ws-tool');
       m.dataset.root = m.dataset.tool;
       const intro = m.previousElementSibling;
-      if (m.dataset.tool === 'eval' && intro && intro.tagName === 'P') { intro.append(' ' + EVAL_RULE); m.dataset.merged = '1'; }
-    });
+      if (m.dataset.tool === 'eval' && intro && intro.tagName === 'P') { intro.append(' ' + EVAL_RULE); m.dataset.merged = '1'; }        // The canvas renders the extra checks as Yes/No buttons, so drop the static copy that follows it.
+        const p = m.nextElementSibling;
+        if (m.dataset.tool === 'canvas' && CHECK_FIELD && p && p.tagName === 'P' && /^Extra checks/i.test(p.textContent)) {
+          if (p.nextElementSibling && p.nextElementSibling.tagName === 'UL') p.nextElementSibling.remove();
+          p.remove();
+        }    });
     repaintAll();
   }
 
@@ -969,8 +878,8 @@
     if (card && el.dataset.p != null) {
       const f = FIELD[card.dataset.key];
       if (!f) return;
-      setPath(entry(f), el.dataset.p, el.type === 'checkbox' ? el.checked : el.value);
-      fieldChanged(f, card);
+      setPath(entry(f), el.dataset.p, el.value);
+      fieldChanged(f);
       return;
     }
     const row = el.closest('[data-case]');
@@ -994,7 +903,6 @@
     if (!el.closest('.ws-root')) return;
     if (el.dataset.ws === 'switch' && S.projects[el.value]) { S.active = el.value; save(true); repaintAll(); }
     else if (el.dataset.ws === 'file') importFile(el);
-    else if (el.dataset.p === 'v.url') { const card = el.closest('.ws-field'); if (card) repaintField(FIELD[card.dataset.key]); }
   });
 
   $main.addEventListener('click', (e) => {
@@ -1005,18 +913,11 @@
     const f = card && FIELD[card.dataset.key];
 
     if (d.ws) { wsAction(d.ws, el); return; }
-    if (d.role) {
-      roleFilter = d.role;
-      store.set(STORE_ROLE, roleFilter);
-      el.closest('.ws-root').querySelectorAll('.seg [data-role]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.role === roleFilter)));
-      applyFilter(el.closest('.ws-root'));
-      return;
-    }
     if (d.set && f) {
       setPath(entry(f), d.set, getPath(entry(f), d.set) === d.val ? '' : d.val);
-      fieldChanged(f, card);
+      fieldChanged(f);
       repaintField(f, el);
-      if (f === EXTRA) refreshEval(true);
+      if (f === CHECK_FIELD) refreshEval(true);
       return;
     }
     const q = el.closest('[data-q]');
@@ -1033,48 +934,12 @@
     }
     const evalRoot = () => $main.querySelector('.ws-root[data-root="eval"]');
     switch (d.act) {
-      case 'add-row': {
-        const rows = f.spec.type === 'metrics' ? entry(f).v.rows : entry(f).v;
-        const blankRow = () => f.spec.type === 'metrics' ? ['', ''] : f.spec.cols.map(() => '');
-        if (!rows.length) rows.push(blankRow());
-        rows.push(blankRow());
-        save();
-        repaintField(f);
-        const n = $main.querySelector(`.ws-field[data-key="${f.key}"] .ws-rows__row:last-child textarea, .ws-field[data-key="${f.key}"] .ws-rows__row:last-child input`);
-        if (n) n.focus();
-        break;
-      }
-      case 'del-row': {
-        const what = f.spec.type === 'metrics' ? 'metric' : 'row';
-        withUndo(`Removed ${what} ${+d.i + 1} from ${f.name}.`, () => {
-          const rows = f.spec.type === 'metrics' ? entry(f).v.rows : entry(f).v;
-          rows.splice(+d.i, 1);
-          const e = entry(f);
-          e.t = Date.now();
-          if (!filled(e.v)) e.agreed = false;
-        }, () => { repaintField(f); if (f.key === 'capabilities') refreshEval(true); });
-        break;
-      }
-      case 'use-example':
-        if (filled(entry(f).v)) break;
-        entry(f).v = f.example;
-        fieldChanged(f, card);
-        repaintField(f);
-        break;
-      case 'agree':
-        entry(f).agreed = !entry(f).agreed;
-        entry(f).t = Date.now();
-        save();
-        repaintField(f, el);
-        updateCounts();
-        homeCard();
-        break;
       case 'add-case': {
         const last = P().evals[P().evals.length - 1];
         P().evals.push({ id: nextId(), cap: last ? last.cap : (capNames()[0] || ''), type: '', input: '', expected: '', c: CRITERIA.map(() => ''), crit: '', t: Date.now() });
         save();
         const root = evalRoot();
-        if (root) { paint(root); const t = root.querySelector('tbody tr:last-child textarea'); if (t) t.focus(); }
+        if (root) { paint(root); const t = root.querySelector('tbody tr:last-child textarea'); if (t) { rowIn(t.closest('tr')); t.focus(); } }
         refreshEval(false);
         break;
       }
@@ -1092,7 +957,7 @@
         const row = el.closest('[data-case]');
         const c = row && P().evals[+row.dataset.case];
         if (!c) break;
-        withUndo(`Removed case ${c.id || +row.dataset.case + 1}.`, () => { P().evals.splice(+row.dataset.case, 1); }, () => { if (evalRoot()) paint(evalRoot()); refreshEval(true); });
+        rowOut(row, () => withUndo(`Removed case ${c.id || +row.dataset.case + 1}.`, () => { P().evals.splice(+row.dataset.case, 1); }, () => { if (evalRoot()) paint(evalRoot()); refreshEval(true); }));
         break;
       }
       case 'export-csv':

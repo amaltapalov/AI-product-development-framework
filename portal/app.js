@@ -412,7 +412,7 @@
       ? `${p.total ? `<div class="progress" title="${p.done} of ${p.total} gate checks"><span style="width:${p.pct}%"></span></div><span>${p.done}/${p.total}</span>` : ''}<span class="link-arrow">${arrow}</span>`
       : `<span class="link-arrow">Read ${arrow}</span>`;
     return `<a class="card" href="#/${c.slug}">
-      <span><span class="tag${c.phase ? '' : ' tag--neutral'}">${c.phase ? `Phase ${c.phase}` : esc(c.group)}</span></span>
+      ${c.phase ? `<span><span class="tag">Phase ${c.phase}</span></span>` : ''}
       <h3>${esc(c.title)}</h3>
       <p>${c.phase ? inline(c.question) : esc(c.summary)}</p>
       ${c.phase && c.lead ? `<p class="card__lead">Lead: <b>${esc(plain(c.lead))}</b></p>` : ''}
@@ -472,7 +472,6 @@
             <p class="meta">${inline(byline)}</p>
           </div>
           ${items.length ? `<div class="card panel">
-            <span class="tag tag--neutral">How to use it</span>
             <h2>${NUMBER_WORDS[items.length] || items.length} rules shape the work.</h2>
             <ul class="ticks">${items.map(r => `<li>${tick}<div><b>${inline(r.title)}.</b> <span>${inline(r.text)}</span></div></li>`).join('')}</ul>
           </div>` : ''}
@@ -519,7 +518,7 @@
 
       <section class="home-section example" aria-labelledby="ex-h">
         <div class="wrap"><div class="card">
-          <div><span class="tag">Running example</span><h2 id="ex-h">KPI investigation assistant.</h2>
+          <div><h2 id="ex-h">KPI investigation assistant.</h2>
             <p>${esc(ucfirst(exampleLine.replace(/^KPI investigation assistant that /i, 'an assistant that ')) || 'One product follows you through every phase.')}</p>
             <a class="link-arrow" href="#/${bySlug.model ? 'model' : 'start'}">See how it's modeled ${arrow}</a></div>
           <div class="chat-demo" aria-live="polite">
@@ -533,7 +532,7 @@
         <div class="wrap">
           <div class="section-head"><div><h2 id="g-run">Running it.</h2>
             <p>Copy-ready templates, the pilot plan, open questions and the change log.</p></div></div>
-          <div class="grid grid--3">${CHAPTERS.filter(c => c.group === 'Running it').map(card).join('')}</div>
+          <div class="grid ${CHAPTERS.filter(c => c.group === 'Running it').length === 2 ? 'grid--2' : 'grid--3'}">${CHAPTERS.filter(c => c.group === 'Running it').map(card).join('')}</div>
         </div>
       </section>`;
 

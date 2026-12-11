@@ -492,7 +492,7 @@
   function statsHtml(st) {
     const v = verdict(st);
     const checked = CHECK_FIELD && EXTRA_QS.every((_, i) => extraYes()[i]);
-    const why = st.threshold > 90 ? 'Raised because the AI takes actions or serves patients'
+    const why = st.threshold > 90 ? 'Raised because the AI takes actions or serves users'
       : checked ? 'Set by the extra checks in the canvas'
       : `Default. <a href="#/templates/canvas${CHECK_FIELD ? '/' + CHECK_FIELD.key : ''}">Answer the extra checks</a> to confirm it`;
     return `<div class="ws-stats">

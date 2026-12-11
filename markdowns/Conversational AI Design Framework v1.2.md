@@ -176,7 +176,7 @@ config:
 flowchart LR
     S["<b>Every product</b><br/>disclosure · sources<br/>privacy rules · evaluation"]
     S --> Q1(["Does the AI take actions?<br/>send, submit, change, delete"])
-    S --> Q2(["Does it touch medicines<br/>or patients?"])
+    S --> Q2(["Does it touch medicines<br/>or users?"])
     S --> Q3(["Personal or regulated data,<br/>GxP processes or external users?"])
     Q1 -- Yes --> A1["Add: preview and confirm, undo or cancel,<br/>audit log, human handoff"]
     Q2 -- Yes --> A2["Add: adverse-event check<br/>with Pharmacovigilance"]
@@ -186,7 +186,7 @@ flowchart LR
 | If the answer is yes | Who handles it |
 | --- | --- |
 | The AI takes actions | Design designs the confirmation and undo. Development builds the audit log and permissions. |
-| It touches medicines or patients | The Product owner contacts Pharmacovigilance and records the answer. |
+| It touches medicines or users | The Product owner contacts Pharmacovigilance and records the answer. |
 | Personal, regulated or GxP data, or external users | The Product owner arranges sign-off. Development and Data Science supply the evidence. |
 
 ---
@@ -311,7 +311,7 @@ Also set a **response-time target**, for example: streaming starts within 2 seco
 ### Example
 
 - **Can't do:** show KPIs outside the PM's portfolio; state a cause the data doesn't support.
-- **Extra checks:** no actions, no patients, no personal data. Only the base rules apply.
+- **Extra checks:** no actions, no users, no personal data. Only the base rules apply.
 - **Targets:** accuracy 90% or higher; time to answer under 2 minutes (vs. about 30 today); rephrase rate below 20%.
 
 ### Exit gate
@@ -539,7 +539,7 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    PR["Pass rate"] --> Q1{"90% or higher?<br/>95% if the AI takes actions<br/>or serves patients"}
+    PR["Pass rate"] --> Q1{"90% or higher?<br/>95% if the AI takes actions<br/>or serves users"}
     Q1 -- No --> BK["Fix and re-test"]
     Q1 -- Yes --> Q2{"Zero critical<br/>failures?"}
     Q2 -- No --> BK
@@ -693,7 +693,7 @@ Fill it as you go. The owner column shows who completes each row. The example co
 | Discover | Data readiness | Which approved data? Who owns it? | Data Science | Approved KPI data source with a named data owner |
 | Define | Capabilities | Intent → action → data or tool → result → follow-up | Design | Explain a change → read KPI, product and time range → query approved KPI data → chart plus likely driver, with source → compare periods or break down by region |
 | Define | Boundaries | Can do / Must confirm / Can't do | Product owner | Can do: find, explain and compare KPIs. Must confirm: nothing, it's read-only. Can't do: show KPIs outside the PM's portfolio, or state a cause the data doesn't support |
-| Define | Extra checks | Actions? Medicines or patients? Personal, regulated or GxP data? | Product owner | No actions, no patients, no personal data. Only the base rules apply |
+| Define | Extra checks | Actions? Medicines or users? Personal, regulated or GxP data? | Product owner | No actions, no users, no personal data. Only the base rules apply |
 | Define | Privacy and logging | What's logged, for how long, who can read it? | Development | Questions and answers are logged for 90 days; the product team and Data Science can read them; no personal data in prompts |
 | Define | Metrics and response time | Two to four metrics with targets; response-time target | Product owner | Accuracy 90% or higher; time to answer under 2 minutes (about 30 today); rephrase rate below 20%. Streaming starts within 2 seconds, full answer within 10 |
 | Model | Memory and handoff | What's remembered? When does a person take over, and who? | Design | Product and time range within one conversation, nothing across sessions in v1. When the data can't answer, hand off to the KPI analyst team with the conversation history |

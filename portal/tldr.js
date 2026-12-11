@@ -166,7 +166,7 @@
           ['Hybrid', 'Ask in words, get a chart, table or form'],
           ['Conversational', 'Open-ended: explore, follow up, generate'],
           ['Data first', 'No approved data with a named owner means no product.', 'is-line'],
-          ['Then set the bar', 'Two to four metrics against today’s baseline. Three extra-check questions: actions, patients, regulated data.', 'is-line'],
+          ['Then set the bar', 'Two to four metrics against today’s baseline. Three extra-check questions: actions, users, regulated data.', 'is-line'],
         ])}`,
     };
   }
@@ -231,7 +231,7 @@
           </div>
           <ul class="tl2-nums">
             <li><b>90%</b><span>of cases pass before you ship</span></li>
-            <li><b>95%</b><span>if the AI takes actions or serves patients</span></li>
+            <li><b>95%</b><span>if the AI takes actions or serves users</span></li>
             <li><b>0</b><span>critical failures</span></li>
           </ul>
         </div>`,

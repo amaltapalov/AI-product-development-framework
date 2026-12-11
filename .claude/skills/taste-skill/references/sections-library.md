@@ -75,8 +75,8 @@ card as a plain row, the two buttons full width at the foot.
 
 **Copy.** Bar labels: one plain word in the buyer's words. Links: the feature's name (1 to 3 words)
 and what it does (3 to 7 words). Example, Ferrow (booking and notes software for physio clinics):
-bar Product, Clinics, Pricing, Resources, Company; Product: Front desk (Online booking / Patients
-book a free slot; Reminders / Texts before each visit) and Treatment (Patient notes / Templates for
+bar Product, Clinics, Pricing, Resources, Company; Product: Front desk (Online booking / Users
+book a free slot; Reminders / Texts before each visit) and Treatment (User notes / Templates for
 every treatment). Card: New / Online payments / Take a deposit at booking.
 
 **Visual.** Only the menu card: its `.panel` (160px) holding a `.stage.stage--fade-br` with one
@@ -104,7 +104,7 @@ from, no fragment, ground or shadow.
 **At 390.** The sheet shows each menu card as a row, its title over its line, the picture hidden.
 
 **Copy.** Card title: the product's name or plain job; the line what it does. Example, Ferrow: Online
-booking / Patients book a free slot from your website; Patient notes / Notes from your own
+booking / Users book a free slot from your website; User notes / Notes from your own
 templates.
 
 **Mistakes.** One seed on all three; panels of different heights; text on the panel; titles
@@ -1116,5 +1116,5 @@ Fourteen photographs, all the studio's own; no effect; the hero's entrance and o
 Order: hero (a treatment room, 4:5), services-list (six treatments from €95 beside a photograph of
 the reception), steps (book online, the check-up, the plan: a photograph each), people-row (the four
 dentists the brief names), pricing-two (Check-up and Check-up with cleaning as fixed prices), faq
-(merged with a patient's quote the brief gives), booking-form with the address and hours,
+(merged with a user's quote the brief gives), booking-form with the address and hours,
 footer.closing. Flat grounds, no effect.

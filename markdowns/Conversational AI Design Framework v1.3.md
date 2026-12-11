@@ -171,7 +171,7 @@ config:
 flowchart LR
     S["<b>Every product</b><br/>disclosure · sources<br/>privacy rules · evaluation"]
     S --> Q1(["Does the AI take actions?<br/>send, submit, change, delete"])
-    S --> Q2(["Does it touch medicines<br/>or patients?"])
+    S --> Q2(["Does it touch medicines<br/>or users?"])
     S --> Q3(["Personal or regulated data,<br/>GxP processes or external users?"])
     Q1 -- Yes --> A1["Add: preview and confirm, undo or cancel,<br/>audit log, human handoff"]
     Q2 -- Yes --> A2["Add: adverse-event check<br/>with Pharmacovigilance"]
@@ -181,7 +181,7 @@ flowchart LR
 | If the answer is yes | Who handles it |
 | --- | --- |
 | The AI takes actions | Design designs the confirmation and undo. Development builds the audit log and permissions. |
-| It touches medicines or patients | The Product owner contacts Pharmacovigilance and records the answer. |
+| It touches medicines or users | The Product owner contacts Pharmacovigilance and records the answer. |
 | Personal, regulated or GxP data, or external users | The Product owner arranges sign-off. Development and Data Science supply the evidence. |
 
 ---
@@ -306,7 +306,7 @@ Also set a **response-time target**, for example: streaming starts within 2 seco
 ### Example
 
 - **Can't do:** show KPIs outside the PM's portfolio; state a cause the data doesn't support.
-- **Extra checks:** no actions, no patients, no personal data. Only the base rules apply.
+- **Extra checks:** no actions, no users, no personal data. Only the base rules apply.
 - **Targets:** accuracy 90% or higher; time to answer under 2 minutes (vs. about 30 today); rephrase rate below 20%.
 
 ### Exit gate
@@ -534,7 +534,7 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    PR["Pass rate"] --> Q1{"90% or higher?<br/>95% if the AI takes actions<br/>or serves patients"}
+    PR["Pass rate"] --> Q1{"90% or higher?<br/>95% if the AI takes actions<br/>or serves users"}
     Q1 -- No --> BK["Fix and re-test"]
     Q1 -- Yes --> Q2{"Zero critical<br/>failures?"}
     Q2 -- No --> BK
@@ -692,7 +692,7 @@ Six questions, answered together in Discover and Define. Plain sentences are eno
 **Extra checks** (section 5), answered with Limits:
 
 - Does the AI take actions, such as send, submit, change or delete?
-- Does it touch medicines or patients?
+- Does it touch medicines or users?
 - Does it use personal, regulated or GxP data, or serve external users?
 
 Later phases don't add to the canvas. The pass rate lives in the evaluation sheet; the behavior spec and release readiness are checked in the Design and Deliver exit gates.

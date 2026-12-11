@@ -15,6 +15,7 @@ Plain HTML, CSS and JavaScript: no framework, no npm, no build server.
 | `tldr.js` | The TL;DR deck: the framework as a six-act story, one screen per act |
 | `motion.js` | Scroll motion: reveals, reading progress and hero parallax (GSAP + ScrollTrigger) |
 | `index.html` | Generated output. Don't edit by hand. |
+| `og-image.png` | 1200x630 link-preview image named in the `og:image` and `twitter:image` tags. Rendered from `social/og-image.html` (see below). |
 | `fonts/` | *Optional.* Put the xDS `VoltaModernDisplay-55Roman/65Medium/75Bold.woff2` files here. Without them, text uses Arial. |
 | `vendor/` | Has `gsap.min.js` and `ScrollTrigger.min.js`. *Optional:* add `mermaid.esm.min.mjs` (Mermaid 11) and `mermaid-layout-elk.esm.min.mjs` to draw diagrams without internet access. |
 
@@ -51,7 +52,15 @@ python3 -m http.server 8123 --directory portal
 
 ## Publish
 
-Upload `index.html`, `styles.css`, `app.js`, `schemes.js`, `workspace.js`, `tldr.js`, `motion.js` and `vendor/` (plus `fonts/` if you have it) to any static host: Azure Static Web Apps, an Azure Storage static website, SharePoint or a Teams website tab.
+Upload `index.html`, `og-image.png`, `styles.css`, `app.js`, `schemes.js`, `workspace.js`, `tldr.js`, `motion.js` and `vendor/` (plus `fonts/` if you have it) to any static host: Azure Static Web Apps, an Azure Storage static website, SharePoint or a Teams website tab.
+
+To re-render the link-preview image after editing `social/og-image.html` (macOS, run from `portal/`):
+
+```bash
+"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new --hide-scrollbars --force-device-scale-factor=1 --window-size=1200,630 --virtual-time-budget=3000 --allow-file-access-from-files --screenshot="$PWD/og-image.png" "file://$PWD/social/og-image.html"
+```
+
+Social networks cache previews. After publishing, re-scrape the link with LinkedIn Post Inspector or the Facebook Sharing Debugger.
 
 Diagrams are drawn by `schemes.js`, with no external library. If GSAP can't load from `vendor/`, the page works without motion.
 

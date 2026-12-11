@@ -35,8 +35,8 @@ Give every use case one risk tier in Define. The tier decides what the rest of t
 
 |  | Tier 1: Inform | Tier 2: Advise | Tier 3: Act or regulated |
 | --- | --- | --- | --- |
-| What it does | Finds, summarizes or explains internal, non-sensitive information. | Interprets data or makes recommendations that people base decisions on. | Takes actions, touches personal or regulated data, or serves patients, HCPs or external users. |
-| Example | "Where is the design system token guide?" | "Why did KPI X drop last month?" | "Submit this change request", or any patient-facing assistant |
+| What it does | Finds, summarizes or explains internal, non-sensitive information. | Interprets data or makes recommendations that people base decisions on. | Takes actions, touches personal or regulated data, or serves users, HCPs or external users. |
+| Example | "Where is the design system token guide?" | "Why did KPI X drop last month?" | "Submit this change request", or any user-facing assistant |
 | Cost of a wrong answer | Wasted time | A wrong business decision | Harm to a person, a compliance breach or an action you can't undo |
 | Sources shown | Recommended | Required for every factual claim | Required, plus an audit log |
 | Confirmation before action | Not applicable | Not applicable | Preview and confirm, every time |
@@ -49,7 +49,7 @@ Give every use case one risk tier in Define. The tier decides what the rest of t
 Three requirements apply to every tier:
 
 - **AI disclosure.** Users must know they're talking to an AI unless it's obvious from context. EU AI Act Article 50 has required this since 2 August 2026 ([Goodwin](https://www.goodwinlaw.com/en/insights/publications/2026/08/alerts-technology-dpc-eu-ai-act-transparency-obligations-now-in-force)). It's a requirement, not an optional pattern.
-- **Adverse-event check.** If users can type free text and the experience touches medicines or patients, ask Pharmacovigilance whether side-effect mentions must be captured and routed. Record the answer in the canvas.
+- **Adverse-event check.** If users can type free text and the experience touches medicines or users, ask Pharmacovigilance whether side-effect mentions must be captured and routed. Record the answer in the canvas.
 - **Privacy and logging.** Decide in Define what the system logs, how long it keeps the logs, who can read them, and how personal data typed into prompts is handled. Agree this with the data protection owner before anyone reviews real conversations.
 
 ## What each tier requires

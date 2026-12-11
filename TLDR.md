@@ -187,7 +187,7 @@ Some rules apply only when the product needs them. Answer three questions in Def
 flowchart LR
     S["<b>Every product</b><br/>the four base rules"]
     S --> Q1(["Does the AI take actions?"])
-    S --> Q2(["Does it touch medicines<br/>or patients?"])
+    S --> Q2(["Does it touch medicines<br/>or users?"])
     S --> Q3(["Personal, regulated or GxP data,<br/>or external users?"])
     Q1 -- Yes --> A1["Add preview and confirm,<br/>undo, audit log, human handoff"]
     Q2 -- Yes --> A2["Add adverse-event check<br/>with Pharmacovigilance"]
@@ -338,7 +338,7 @@ Build 5 to 10 test cases per capability. Cover clear, vague, multi-part and out-
 
 ```mermaid
 flowchart LR
-    PR["Pass rate"] --> Q1{"90% or higher?<br/>95% if the AI takes<br/>actions or serves patients"}
+    PR["Pass rate"] --> Q1{"90% or higher?<br/>95% if the AI takes<br/>actions or serves users"}
     Q1 -- No --> BK["Fix and re-test"]
     Q1 -- Yes --> Q2{"Zero critical<br/>failures?"}
     Q2 -- No --> BK
@@ -348,7 +348,7 @@ flowchart LR
 ```mermaid
 xychart-beta
     title "Example: pass rate vs. ship thresholds (illustrative)"
-    x-axis ["Example result", "Standard bar", "Actions or patients"]
+    x-axis ["Example result", "Standard bar", "Actions or users"]
     y-axis "Pass rate (%)" 80 --> 100
     bar [92, 90, 95]
 ```

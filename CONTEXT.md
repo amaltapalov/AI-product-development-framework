@@ -30,6 +30,7 @@ Author: Amal Tapalov. Current version: **v1.3** (8 December 2026). Last updated:
 | `portal/styles.css` | All styling. xDS tokens for light and dark mode are at the top. |
 | `portal/vendor/` | `gsap.min.js` and `ScrollTrigger.min.js` (committed). Optional, not committed: `mermaid.esm.min.mjs`, `mermaid-layout-elk.esm.min.mjs`. `vendor/taste/` is untracked and not yet used by the portal. |
 | `portal/index.html` | **Generated, but committed.** Never edit by hand. |
+| `portal/og-image.png`, `portal/social/og-image.html` | Link-preview image (1200x630) and its source. The `og:`/`twitter:` tags in `template.html` point to the Netlify URL. |
 | `skills/copywriting/` | Copywriting agent skill. `.claude/skills/copywriting/` is an identical copy for Claude Code. Keep both in sync. |
 | `.claude/skills/impeccable/`, `.claude/skills/taste-skill/` | Frontend design and critique skills (Claude Code only). `.impeccable/` holds their local audit and critique output. |
 | `.claude/launch.json` | Launch configs: the portal on port 8123, plus two style and layout reference sites |

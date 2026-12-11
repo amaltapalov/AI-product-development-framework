@@ -464,9 +464,9 @@ ul.tasks li:last-child { border-bottom: 0; }
   width: 100%; min-height: 36px; padding: 7px 10px; border: 1px solid var(--input); border-radius: var(--radius-md);
   background: var(--background); color: var(--foreground); font: inherit; font-size: 14px; line-height: 20px; box-shadow: var(--shadow-xs);
 }
-.ws-root textarea { resize: vertical; field-sizing: content; min-height: 36px; }
+.ws-root textarea { resize: vertical; min-height: 36px; }
 .ws-root select { padding-right: 6px; }
-.ws-root textarea::placeholder, .ws-root input::placeholder { color: var(--muted-foreground); }
+.ws-root textarea::placeholder, .ws-root input::placeholder { color: color-mix(in srgb, var(--muted-foreground) 65%, transparent); opacity: 1; }
 .ws-root textarea:focus, .ws-root input:focus, .ws-root select:focus { outline: 1px solid var(--focus); outline-offset: 0; border-color: var(--focus); }
 .ws-root .seg { display: inline-flex; flex-wrap: wrap; padding: 3px; border-radius: var(--radius); background: var(--muted); }
 .ws-root .chip { font-size: 14px; }
@@ -481,6 +481,8 @@ ul.tasks li:last-child { border-bottom: 0; }
 .ws-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14px; }
 .ws-bar__project { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
 .ws-bar__project select { width: auto; min-width: 180px; max-width: 280px; height: 32px; min-height: 32px; padding: 0 8px; }
+.ws-privacy { margin: 0 0 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--muted); font-size: 14px; line-height: 20px; color: var(--muted-foreground); }
+.ws-privacy b { color: var(--foreground); font-weight: 600; }
 .ws-saved { margin-left: auto; font-size: 12px; color: var(--muted-foreground); transition: color .2s; }
 .ws-saved.is-flash { color: var(--foreground); }
 .ws-menu { position: relative; }
@@ -557,7 +559,7 @@ ul.tasks li:last-child { border-bottom: 0; }
   .ws-saved { margin-left: 0; width: 100%; }
 }
 @media print {
-  .ws-sticky, .ws-root .btn, .ws-root .btn-row, .ws-hint a { display: none !important; }
+  .ws-sticky, .ws-privacy, .ws-root .btn, .ws-root .btn-row, .ws-hint a { display: none !important; }
   .article .ws-qs, .ws-stats { box-shadow: none; border: 1px solid #ccc; }
   .article .ws-q { break-inside: avoid; }
   .ws-root textarea::placeholder { color: transparent; }

@@ -10,7 +10,6 @@
   const STORE = 'cadf.projects.v1';
   const MAX_IMPORT = 1024 * 1024;
   const MAX_STR = 20000;
-  const NATIVE_SIZE = !!(window.CSS && CSS.supports && CSS.supports('field-sizing', 'content'));
 
   const arrow = svg('<path d="M5 12h14M13 6l6 6-6 6"/>', 14);
   const plusIcon = svg('<path d="M12 5v14M5 12h14"/>', 14);
@@ -383,11 +382,12 @@
   }
   // Read every height before writing any, so a canvas repaint lays out once instead of per textarea.
   function autosizeAll(list) {
-    if (NATIVE_SIZE) return;
     const els = [...list].filter(t => t.offsetParent);
-    els.forEach(t => { t.style.height = 'auto'; });
+    // An empty field is measured with its placeholder as the value so the whole example shows.
+    const ph = els.map(t => !t.value && t.placeholder ? t.placeholder : null);
+    els.forEach((t, i) => { t.style.height = 'auto'; if (ph[i] !== null) t.value = ph[i]; });
     const hs = els.map(t => t.scrollHeight);
-    els.forEach((t, i) => { t.style.height = hs[i] + 2 + 'px'; });
+    els.forEach((t, i) => { if (ph[i] !== null) t.value = ''; t.style.height = hs[i] + 2 + 'px'; });
   }
   const seg = (label, path, cur, options) =>
     `<div class="seg" role="group" aria-label="${esc(label)}">${options.map(([v, t]) => `<button type="button" class="chip" data-set="${path}" data-val="${esc(v)}" aria-pressed="${cur === v}">${esc(t)}</button>`).join('')}</div>`;
@@ -856,7 +856,11 @@
     const bar = document.createElement('div');
     bar.className = 'ws-root ws-sticky';
     bar.dataset.root = 'bar';
+    const privacy = document.createElement('p');
+    privacy.className = 'ws-privacy';
+    privacy.innerHTML = '<b>Your work stays in your browser.</b> Project details, answers and notes are saved in this browser\'s local storage on this device. Nothing is sent to a server, and nobody else can see it. It won\'t appear in other browsers or on other devices, and clearing your browsing data deletes it. Use <b>Export</b> to download a backup.';
     art.prepend(bar);
+    art.prepend(privacy);
     art.querySelectorAll('.tool[data-tool]').forEach(m => {
       m.classList.add('ws-root', 'ws-tool');
       m.dataset.root = m.dataset.tool;
@@ -978,5 +982,10 @@
     document.querySelectorAll('.ws-menu[open]').forEach(m => { if (!m.contains(e.target)) m.open = false; });
   });
   document.addEventListener('cadf:render', (e) => mount(e.detail.chapter));
+  let fitTimer = 0;
+  window.addEventListener('resize', () => {
+    clearTimeout(fitTimer);
+    fitTimer = setTimeout(() => autosizeAll($main.querySelectorAll('.ws-root textarea')), 100);
+  });
   mount(C.current());
 })();

@@ -1409,11 +1409,12 @@ class Diagram {
     // one cycle of 2.5 - 4 s (3.2 s unless motion.cycle says otherwise): the program is fitted to the cycle less its rest
     // (the lines fading), every start, length and arrival scaled together, so the order and the stagger are kept
     const mo = sp.motion || {};
-    const cycle = clamp(+mo.cycle || 3.2, 2.5, 4);
-    const rest = clamp(mo.rest ?? cycle * 0.28, 0.5, 1.2);
-    const k = clamp((cycle - rest) / end0, 0.25, 1.6);
+    const cycle = clamp(+mo.cycle || 3.2, 2.5, 12); // above 4 s only when a spec asks for it
+    const rest = clamp(mo.rest ?? cycle * 0.28, 0.5, cycle > 4 ? 2.4 : 1.2);
+    const k = clamp((cycle - rest) / end0, 0.25, cycle > 4 ? 6 : 1.6);
+    this.slow = Math.max(1, cycle / 4);
     this.F.forEach(f => { f.t0 *= k; f.dur *= k; f.hitT *= k; });
-    this.T = clamp(end0 * k + rest, 2.5, 4);
+    this.T = clamp(end0 * k + rest, 2.5, Math.max(4, cycle));
     this.byEdge = this.E.map(() => []);
     this.F.forEach(f => { if (f.e >= 0) this.byEdge[f.e].push(f); });
     this.stillT = this.pickStill();
@@ -1425,6 +1426,8 @@ class Diagram {
 
   // the busiest moment of the loop: the most lines lit or running, frozen as the still
   pickStill() {
+    // "stillAt": "end" holds the finished moment (every step done), just before the loop clears
+    if ((this.spec.motion || {}).stillAt === 'end') return Math.max(0, this.T - 0.4);
     let best = 0, bestScore = -1;
     for (let k = 0; k < 160; k++) {
       const lt = (this.T * k) / 160;
@@ -1446,7 +1449,7 @@ class Diagram {
       const dt = lt - f.t0;
       if (dt < 0) continue;
       const ht = dt - f.hitT;
-      if (ht >= 0 && ht < HIT) { hits.add(f.hit); if (f.row) hits.add(f.row); }
+      if (ht >= 0 && ht < HIT * (this.slow || 1)) { hits.add(f.hit); if (f.row) hits.add(f.row); }
       if (f.mark && ht >= 0 && lt < this.T - 0.35) done.add(f.hit);
     }
     this.E.forEach((e, i) => {
@@ -1459,8 +1462,10 @@ class Diagram {
         if (dt >= f.hitT && (!last || f.t0 > last.t0)) last = f;
       }
       if (run[i]) lit[i] = 1;
-      else if (last) lit[i] = last.keep ? (lt < this.T - 0.35 ? 1 : 0) : clamp(1 - (lt - last.t0 - last.hitT) / DECAY, 0, 1);
+      else if (last) lit[i] = last.keep ? (lt < this.T - 0.35 ? 1 : 0) : clamp(1 - (lt - last.t0 - last.hitT) / (DECAY * (this.slow || 1)), 0, 1);
     });
+    // the held end: every step done and lit, no node still answering a light
+    if ((this.spec.motion || {}).stillAt === 'end' && lt >= this.stillT) hits.clear();
     return { run, lit, hits, done };
   }
 
@@ -1537,7 +1542,7 @@ class Diagram {
       this.t = this.stopAt; this.stopAt = null; this.hoverPlay = false;
       this.stop(); this.render(this.stillT); this.el.classList.add('is-still'); this.pauseButton(); return;
     }
-    if (this.cycles && this.t >= this.cycles * this.T) {
+    if (this.cycles && this.t >= this.cycles * this.T - ((this.spec.motion || {}).stillAt === 'end' ? 0.4 : 0)) {
       this.finished = true; this.stop(); this.render(this.stillT); this.pauseButton(); return;
     }
     this.render(this.t % this.T);

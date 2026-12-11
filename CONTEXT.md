@@ -22,10 +22,10 @@ Author: Amal Tapalov. Current version: **v1.3** (8 December 2026). Last updated:
 | `TLDR.md` | Short summary of the framework in five sections, for a 30-minute talk. Source text for the TL;DR deck. |
 | `DESIGN.md` | xDS design system reference (tokens, type, spacing, components, do/don't) |
 | `portal/build.py` | Inlines the newest framework Markdown into `template.html`, adds cache-busting hashes to local `.js` and `.css` links, and writes `index.html` |
-| `portal/template.html` | Page shell. Contains the `"__FRAMEWORK_MD__"` placeholder and loads `schemes.js`, `app.js`, `workspace.js`, `tldr-story.js` and `motion.js` in that order. |
+| `portal/template.html` | Page shell. Contains the `"__FRAMEWORK_MD__"` placeholder and loads `schemes.js`, `app.js`, `workspace.js`, `tldr.js` and `motion.js` in that order. |
 | `portal/app.js` | Markdown renderer, chapters, hash routing, role panels, gate checklists, Mermaid (with ELK layout), search. Exposes `window.CADF`. |
 | `portal/workspace.js` | Fillable templates (canvas, evaluation sheet, review questions), projects, export and import. Reads from `window.CADF`. |
-| `portal/tldr-story.js` | The TL;DR deck (`#/tldr/<act>`): the framework as a five-act story, one screen per act (problem, path, before you build, how it talks, proof). Navigated with the progress ticks, Next and Back, ←/→ or PageUp/PageDown. Registered with `CADF.registerView()`. |
+| `portal/tldr.js` | The TL;DR deck (`#/tldr/<act>`): the framework as a six-act story, one screen per act (problem, path, before you build, how it talks, when it fails, proof). Each act has a headline, a live visual and a strip of facts. Navigated with the act bar, Next and Back, ←/→ or PageUp/PageDown. Registered with `CADF.registerView()`. |
 | `portal/motion.js` | Scroll motion (reveals, reading progress, hero parallax) with GSAP 3.13 and ScrollTrigger. Optional: if it fails to load, nothing breaks. |
 | `portal/styles.css` | All styling. xDS tokens for light and dark mode are at the top. |
 | `portal/vendor/` | `gsap.min.js` and `ScrollTrigger.min.js` (committed). Optional, not committed: `mermaid.esm.min.mjs`, `mermaid-layout-elk.esm.min.mjs`. `vendor/taste/` is untracked and not yet used by the portal. |
@@ -46,7 +46,7 @@ Author: Amal Tapalov. Current version: **v1.3** (8 December 2026). Last updated:
 Framework vX.Y.md ──build.py──▶ template.html + JSON-encoded Markdown ──▶ index.html
                                                                            │
                                      app.js (window.FRAMEWORK_MD) ─────────┤
-                     workspace.js, tldr-story.js, motion.js (window.CADF) ───────┘
+                     workspace.js, tldr.js, motion.js (window.CADF) ─────────────┘
 ```
 
 - `build.py` picks the highest-numbered `Conversational AI Design Framework v*.md` by version number. It uses the Python standard library only.
@@ -69,14 +69,14 @@ Framework vX.Y.md ──build.py──▶ template.html + JSON-encoded Markdown 
 | Start a new framework version | Copy to `... v1.4.md`, update the title and date line, and rename the "What changed" section to v1.4. Move the old notes under **Earlier, in v1.3:**. The build picks up the new file automatically. |
 | Add a new `## ` section | Make sure it matches a `DEF` entry in `app.js`, or add one. Otherwise it lands in "About this version". |
 | Add or change a canvas question | Update the canvas table under `### AI Use Case Canvas` in the Markdown. Keep "per line" in the capability prompt. |
-| Change the TL;DR | Update `TLDR.md` and the hand-written copy in `portal/tldr-story.js`. |
-| Change portal behaviour or style | Edit `app.js`, `workspace.js`, `tldr-story.js`, `motion.js`, `styles.css` or `template.html`, then rebuild so the cache-busting hashes update. |
+| Change the TL;DR | Update `TLDR.md` and the hand-written copy in `portal/tldr.js`. |
+| Change portal behaviour or style | Edit `app.js`, `workspace.js`, `tldr.js`, `motion.js`, `styles.css` or `template.html`, then rebuild so the cache-busting hashes update. |
 | Check and preview | `node --check portal/app.js && python3 portal/build.py && python3 -m http.server 8123 --directory portal`, then open <http://localhost:8123/>. |
 
 ## Conventions and constraints
 
 - **No dependencies and no tooling.** Plain HTML, CSS and vanilla JS (IIFE, `'use strict'`). No npm, bundler, framework or tests. Don't add any unless you're asked to.
-- **The Markdown is the only content source.** Don't hard-code framework text in the portal. Derive it from the Markdown so content edits need only a rebuild. The one exception is `tldr-story.js`: it reads lists and tables from the Markdown, but its story copy and the illustrative chat are hand-written, so review it when the framework changes.
+- **The Markdown is the only content source.** Don't hard-code framework text in the portal. Derive it from the Markdown so content edits need only a rebuild. The one exception is `tldr.js`: it reads lists and tables from the Markdown, but its story copy and the illustrative chat are hand-written, so review it when the framework changes.
 - **Supported Markdown subset:** headings, paragraphs, lists, tables (with `:---:` centering), task lists (`- [ ]` become tickable gate checklists), blockquotes, `mermaid` code blocks, inline bold, italic, code and links. Check that anything else renders in the portal before you use it.
 - **Browser storage keys** are versioned and prefixed `cadf.`: `cadf.checks.v1`, `cadf.theme.v1`, `cadf.projects.v1`. If you change a stored data shape, bump the version or migrate the old data. Don't break existing saved data. For example, `migrateCanvas()` in `workspace.js` keeps answers from the old 14-row canvas as "From the previous canvas".
 - **Escape all user and Markdown text** with `esc()` / `inline()` before inserting it as HTML. Imports are capped (`MAX_IMPORT` 1 MB, `MAX_STR` 20,000 chars).

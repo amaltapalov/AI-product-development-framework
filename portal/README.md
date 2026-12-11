@@ -12,7 +12,7 @@ Plain HTML, CSS and JavaScript: no framework, no npm, no build server.
 | `styles.css` | All styling. xDS tokens (light and dark) are in the block at the top. |
 | `app.js` | Markdown rendering, chapters, routing, role tables, gate checklists, diagrams, search |
 | `workspace.js` | Fillable templates: AI Use Case Canvas, evaluation sheet, review questions, projects, export and import |
-| `tldr-story.js` | The TL;DR deck: the framework as a five-act story, one screen per act |
+| `tldr.js` | The TL;DR deck: the framework as a six-act story, one screen per act |
 | `motion.js` | Scroll motion: reveals, reading progress and hero parallax (GSAP + ScrollTrigger) |
 | `index.html` | Generated output. Don't edit by hand. |
 | `fonts/` | *Optional.* Put the xDS `VoltaModernDisplay-55Roman/65Medium/75Bold.woff2` files here. Without them, text uses Arial. |
@@ -39,7 +39,7 @@ Each `### ` template under `## Templates` gets its own page: `#/templates/canvas
 
 Markdown features used by the framework: tables (with `:---:` centering), task lists (`- [ ]`, rendered as tickable checklists), blockquotes, `mermaid` code blocks, and `●` `◐` `○` role symbols.
 
-The TL;DR deck reads its lists and tables from the framework markdown, but its story copy and the illustrative chat are written in `tldr-story.js`. Update them, and `../TLDR.md`, when the framework changes.
+The TL;DR deck reads its lists and tables from the framework markdown, but its story copy and the illustrative chat are written in `tldr.js`. Update them, and `../TLDR.md`, when the framework changes.
 
 ## View it
 
@@ -51,14 +51,14 @@ python3 -m http.server 8123 --directory portal
 
 ## Publish
 
-Upload `index.html`, `styles.css`, `app.js`, `schemes.js`, `workspace.js`, `tldr-story.js`, `motion.js` and `vendor/` (plus `fonts/` if you have it) to any static host: Azure Static Web Apps, an Azure Storage static website, SharePoint or a Teams website tab.
+Upload `index.html`, `styles.css`, `app.js`, `schemes.js`, `workspace.js`, `tldr.js`, `motion.js` and `vendor/` (plus `fonts/` if you have it) to any static host: Azure Static Web Apps, an Azure Storage static website, SharePoint or a Teams website tab.
 
 Diagrams are drawn by `schemes.js`, with no external library. If GSAP can't load from `vendor/`, the page works without motion.
 
 ## Features
 
 - Chapter cards, a numbered chapter sidebar and a contents list that follows your scrolling
-- **TL;DR** deck (`#/tldr`): five acts for a 30-minute talk. Move between them with Next and Back, the progress ticks, ←/→ or PageUp/PageDown.
+- **TL;DR** deck (`#/tldr`): six acts for a 30-minute talk. Move between them with Next and Back, the act bar, ←/→ or PageUp/PageDown.
 - Role tables: each phase shows who leads and what each role hands over
 - Exit-gate checklists you can tick; progress is saved in the browser, and finished chapters get a tick in the sidebar
 - Fillable templates, saved per named project in the browser (`cadf.projects.v1` in localStorage):

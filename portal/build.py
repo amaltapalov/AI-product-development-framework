@@ -37,12 +37,19 @@ def main() -> None:
     payload = json.dumps(md, ensure_ascii=False).replace("</", "<\\/")
     out = template.replace(PLACEHOLDER, payload)
     # Version local assets so browsers don't keep serving stale copies after a rebuild.
+    def digest(f: pathlib.Path) -> str:
+        h = hashlib.sha1(f.read_bytes())
+        if f.name == "motion.js":
+            # motion.js imports vendor/taste modules with its own stamp, so their edits must change it too
+            for g in sorted((HERE / "vendor" / "taste").rglob("*.js")):
+                h.update(g.read_bytes())
+        return h.hexdigest()[:10]
+
     def bust(m: re.Match) -> str:
         f = HERE / m.group(2)
         if not f.is_file():
             return m.group(0)
-        v = hashlib.sha1(f.read_bytes()).hexdigest()[:10]
-        return f'{m.group(1)}="{m.group(2)}?v={v}"'
+        return f'{m.group(1)}="{m.group(2)}?v={digest(f)}"'
     out = re.sub(r'(src|href)="([\w./-]+\.(?:js|css))"', bust, out)
     (HERE / "index.html").write_text(out, encoding="utf-8")
     print(f"Built {HERE / 'index.html'} from {source.name} ({len(md):,} chars)")

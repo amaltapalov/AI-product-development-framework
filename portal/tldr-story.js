@@ -203,7 +203,7 @@
         </details>` : ''}
       <section class="ts-block" data-in>
         <p class="ts-label"><b>Design</b> Then write the behavior spec: the brief the AI follows</p>
-        <ul class="ts-spec">${['Role', 'Voice and tone', 'Boundaries', 'Response rules', 'Recovery rules'].map(x => `<li>${x}</li>`).join('')}<li class="ts-spec__arrow" aria-hidden="true">${svg(I.arrow, 16)}</li><li class="ts-spec__out">Behavior spec</li></ul>
+        <ul class="ts-spec">${['Role', 'Voice and tone', 'Boundaries', 'Response rules', 'Recovery rules'].map(x => `<li>${x}</li>`).join('')}<li class="ts-spec__to">${svg(I.arrow, 16)}<span class="ts-spec__out">Behavior spec</span></li></ul>
       </section>
       <ul class="ts-points" data-in>
         <li><b>Show what it remembers</b><span>Users assume it remembers more than it does.</span></li>

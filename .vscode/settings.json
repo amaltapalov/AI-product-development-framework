@@ -19,6 +19,10 @@
         "/^cd \"/Users/tapalam1/ClaudeHomeBase/Ai project framework\" && python3 portal/build\\.py && grep -n \"ws-inline\\\\\\|ws-bar--compact\" portal/styles\\.css portal/workspace\\.js$/": {
             "approve": true,
             "matchCommandLine": true
+        },
+        "/^python3 portal/build\\.py && grep -n \"GTM-5JRWWD5L\" portal/index\\.html$/": {
+            "approve": true,
+            "matchCommandLine": true
         }
     }
 }

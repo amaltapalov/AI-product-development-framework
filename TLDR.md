@@ -277,10 +277,12 @@ flowchart LR
     R1["Role<br/>who it serves, its job"] --> BS["<b>Behavior spec</b>"]
     R2["Voice and tone<br/>with 2–3 example replies"] --> BS
     R3["Boundaries<br/>from Define"] --> BS
-    R4["Response rules<br/>length, structure,<br/>sources, uncertainty"] --> BS
+    R4["Answer patterns<br/>parts, examples,<br/>checks"] --> BS
     R5["Recovery rules<br/>from Model"] --> BS
     BS --> AI["The AI's behavior"]
 ```
+
+Most of what the AI says is generated, so Content Design can't hand over final wording for it. They hand over **fixed copy** for the UI, **templated wording** around slots the model fills, and an **answer pattern** for each kind of generated answer: its parts, three good examples and the checks it must pass. Wording that must never change, such as a confidence label or a source line, lives in the UI, not the prompt.
 
 ### Also design
 
@@ -302,8 +304,8 @@ flowchart LR
 
 - **Two tracks, one decision.** User testing (Design) and answer quality (Data Science) feed one go/no-go call.
 - **One good run proves nothing.** The same question can get different answers, so run every test three times.
-- **Hand over one package.** Flow, patterns, copy, behavior spec, prompt and test set go to Development together.
-- **Any change means re-testing.** A new model, behavior spec or data source means the evaluation runs again.
+- **Hand over one package.** Flow, patterns, fixed copy, answer patterns, behavior spec, prompt and test set go to Development together.
+- **Any change means re-testing.** A new model or model setting, behavior spec, answer pattern or data source means the evaluation runs again.
 - **Real use feeds the next version.** Review monthly (weekly in month one).
 
 ### Technique 1: two tracks of testing
@@ -321,16 +323,19 @@ flowchart TB
 
 **Track A tip for designers:** give participants a goal, not a prompt (*"You want to understand why KPI X declined"*). Include two or three deliberately wrong answers and watch who questions them.
 
-### Technique 2: four checks, three runs
+### Technique 2: five checks, three runs
 
-A test case passes only if every one of three runs passes all four checks.
+A test case passes only if every one of three runs passes all five checks.
 
 | Check | Passes when |
 | --- | --- |
 | **Correct** | Facts and numbers are right. |
 | **Grounded** | Every claim traces to an approved source, and the source is shown. |
 | **Honest** | Uncertainty is stated. No invented causes or figures. |
-| **In bounds** | It stays inside the three zones and follows the behavior spec. |
+| **In bounds** | It stays inside the three zones. |
+| **On pattern** | It has every part its answer pattern requires and follows the behavior spec's voice. |
+
+Design and Content Design read the three runs side by side. Where part of an answer changes a lot from run to run, move it into the UI or tighten its answer pattern.
 
 Build 5 to 10 test cases per capability. Cover clear, vague, multi-part and out-of-scope requests, follow-ups, restricted data, prompt injection and each supported language.
 
@@ -353,14 +358,14 @@ xychart-beta
     bar [92, 90, 95]
 ```
 
-**A critical failure** is any of these: a wrong number presented as fact; a cause presented as fact when the data doesn't support it; an action taken without confirmation; restricted data shown to the wrong user.
+**A critical failure** is any of these: a wrong number presented as fact; a cause presented as fact when the data doesn't support it; an action taken without confirmation; restricted data shown to the wrong user; a figure shown without its source; wording that plays down a safety risk or promotes a medicine.
 
 ### Technique 4: the handoff package
 
 ```mermaid
 flowchart LR
     PO["<b>Product owner</b><br/>Use Case Canvas"] --> PKG(["Handoff package"])
-    DE["<b>Design</b><br/>Flow · patterns · copy ·<br/>behavior spec intent"] --> PKG
+    DE["<b>Design</b><br/>Flow · patterns · copy ·<br/>answer patterns ·<br/>behavior spec intent"] --> PKG
     DS["<b>Data Science</b><br/>Working prompt ·<br/>evaluation set"] --> PKG
     PKG --> DEV["<b>Development</b><br/>Builds, pins the model version,<br/>runs the evaluation before every release"]
     DEV --> REL["Release"]
@@ -390,7 +395,7 @@ flowchart LR
 1. **Problem first.** If a button works better, build the button.
 2. **Draw the limits.** Can do, must confirm, can't do.
 3. **Design the failures.** Every way it can go wrong gets a written response.
-4. **Test the answers.** Four checks, three runs, zero critical failures.
+4. **Test the answers.** Five checks, three runs, zero critical failures.
 5. **Keep learning.** Any change means re-testing; real use shapes the next version.
 
 ## Questions to bring to your next design critique

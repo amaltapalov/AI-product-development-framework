@@ -79,11 +79,11 @@ flowchart TB
 | | Product owner | Design | Development | Data Science |
 | --- | --- | --- | --- | --- |
 | **Question they own** | Is this worth building, and is it working? | Does it make sense to the user? | Does it run safely and reliably? | Are the AI's answers good enough? |
-| **Owns** | Problem, business goal, scope, success metrics, priorities, budget, compliance contacts | User research, interaction model, conversation flow, patterns, UX copy, the intent of the behavior spec | Architecture, integrations and tools, permissions, logging, performance, release pipeline, monitoring | Data readiness, model choice, prompts and retrieval, evaluation runs, quality metrics |
-| **Decides** | Go or no-go at each gate, what's in and out of scope, when to switch the AI off | How the AI talks, which patterns are used, how errors are handled for the user | How it's built, which model version runs in production, response-time feasibility | Whether the AI meets the quality bar, which model and prompt setup to use |
+| **Owns** | Problem, business goal, scope, success metrics, priorities, budget, compliance contacts | User research, interaction model, conversation flow, patterns, fixed copy, answer patterns and their checks, the intent of the behavior spec | Architecture, integrations and tools, permissions, logging, performance, release pipeline, monitoring | Data readiness, model choice, prompts, model settings and retrieval, evaluation runs, quality metrics |
+| **Decides** | Go or no-go at each gate, what's in and out of scope, when to switch the AI off | How the AI talks, which patterns are used, what a good answer looks like, how errors are handled for the user | How it's built, which model version runs in production, response-time feasibility | Whether the AI meets the quality bar, which model, prompt and settings to use |
 | **Doesn't decide alone** | How the AI behaves (with Design and Data Science) | What's technically possible (with Development and Data Science) | What the user sees (with Design) | Business priorities (with the Product owner) |
 
-**Supporting partners** join at specific moments: Content Design (UX copy), Governance and Compliance (reviews and sign-off), Data Protection (privacy and logging), Pharmacovigilance (side-effect reporting) and the Data Owner (source data).
+**Supporting partners** join at specific moments: Content Design (fixed copy, answer patterns and voice review), Governance and Compliance (reviews and sign-off), Data Protection (privacy and logging), Pharmacovigilance (side-effect reporting) and the Data Owner (source data).
 
 ### Who leads each phase
 
@@ -418,10 +418,38 @@ flowchart LR
     R1["Role<br/>who it serves, its job"] --> BS["<b>Behavior spec</b><br/>versioned, next to the code"]
     R2["Voice and tone<br/>with 2–3 example replies"] --> BS
     R3["Boundaries<br/>from Define"] --> BS
-    R4["Response rules<br/>length, structure, sources,<br/>uncertainty"] --> BS
+    R4["Answer patterns<br/>parts, examples,<br/>checks"] --> BS
     R5["Recovery rules<br/>from Model"] --> BS
     BS --> AI["The AI's behavior"]
 ```
+
+### Answer patterns
+
+Most of what a conversational AI says is generated, so Content Design can't hand over final wording for it. Split the text into three kinds and hand each one over differently.
+
+| Kind | Examples | Content Design hands over | Who controls it |
+| --- | --- | --- | --- |
+| Fixed | AI disclosure, prompt starters, errors, empty states, buttons | The exact wording | The UI |
+| Templated | "Likely drivers", the source line, evidence labels, action confirmations | Labels and wording around slots | The UI shows the wording; the model fills the slots |
+| Generated | Explanations, summaries, clarifications | An answer pattern | The model, checked by the evaluation |
+
+**Generate less.** Wording that must never change, such as a confidence label, a legal line or a source, belongs in the UI, not the prompt. For answers that repeat and carry risk, the model returns separate parts and the UI shows them with Content Design's wording. Sources come from the retrieval system, so the model can't invent one. Keep free text for conversational turns.
+
+**One pattern per kind of answer.** Most products need five to seven kinds: a fact, an explanation, a comparison, a summary, a clarification, a refusal, a confirmation. Write one answer pattern for each kind and reuse it across capabilities. Voice and tone are written once in the behavior spec, not repeated in each pattern. Answer patterns live in the Pattern Catalogue.
+
+Each answer pattern states:
+
+- **Used by:** the capabilities that give this kind of answer
+- **Parts:** what the model writes, and what the UI adds
+- **Short version:** what to give when the user asks for less
+- **Examples:** three good answers on different topics, so the model learns the shape, not the content
+- **Checks:** every "must" and "must not", written so the evaluation can score it
+
+Keep bad examples in the test set, not in the prompt. In the prompt, they can teach the model the very thing you want to avoid.
+
+**When rules conflict**, the AI follows this order: safety and compliance, then the user's request in this turn ("just the number", "as a table"), then the answer pattern, then the voice. Across a conversation, it doesn't repeat caveats or context the user already has.
+
+**Who owns what.** Design and Content Design own the answer patterns and their checks. Data Science owns the prompt and the model settings, and can change them freely as long as the checks pass. The evaluation decides.
 
 ### Also design
 
@@ -436,17 +464,28 @@ flowchart LR
 | Role | Does | Hands over |
 | --- | --- | --- |
 | **Product owner** | Reviews against scope and metrics. Approves any new pattern. | Approval |
-| **Design** | Designs screens from catalogue patterns, writes the behavior spec draft, writes UX copy with Content Design. | Designs, behavior spec draft, UX copy |
-| **Development** | Builds the prototype shell, checks components and streaming states, sets up spec versioning. | Prototype environment |
-| **Data Science** | Turns the behavior spec into a working prompt, sets up retrieval, connects the real model. | Working prototype with the real model |
+| **Design** | Designs screens from catalogue patterns, writes the behavior spec draft, and writes fixed copy and answer patterns with Content Design. | Designs, behavior spec draft, fixed copy, answer patterns |
+| **Development** | Builds the prototype shell, shows answer parts with their fixed wording, checks components and streaming states, sets up spec versioning. | Prototype environment |
+| **Data Science** | Turns the behavior spec and answer patterns into a working prompt and model settings, sets up retrieval, connects the real model, and lets Design run answer patterns against test questions. | Working prototype with the real model |
 
 ### Example
 
 A chat panel beside a chart area. Every explanation cites the KPI source and date range. Prompt starters: "Which KPIs dropped this month?", "Explain the change in conversion", "Compare this quarter with last quarter".
 
+The answer pattern for explanations:
+
+| Part | Explain a change |
+| --- | --- |
+| Used by | Explain a KPI change; Compare two periods |
+| The model writes | A one-line answer (KPI, direction, size, period); one to three likely drivers, each with its evidence and strength (strong or partial); the IDs of its sources; one follow-up question |
+| The UI adds | The "Likely drivers" label; "Strong evidence" or "Partial evidence" from the strength; "Source: name, date range" from the retrieval system |
+| Short version | "Just the number" gets the one-line answer only |
+| Must not | State a driver as certain; recommend an action nobody asked for |
+
 ### Exit gate
 
 - [ ] Every required pattern is in the design.
+- [ ] Every kind of generated answer has an answer pattern with examples and checks.
 - [ ] New patterns are proposed to the catalogue.
 - [ ] The behavior spec is versioned and reviewed by Development and Data Science.
 - [ ] A prototype running on the real model is ready to test.
@@ -494,7 +533,7 @@ flowchart LR
     C["Test case"] --> R1["Run 1"]
     C --> R2["Run 2"]
     C --> R3["Run 3"]
-    R1 --> CK{"Every run passes<br/>all four checks?"}
+    R1 --> CK{"Every run passes<br/>all five checks?"}
     R2 --> CK
     R3 --> CK
     CK -- Yes --> OK["Case passes"]
@@ -506,7 +545,10 @@ flowchart LR
 | **Correct** | Facts and numbers are right. |
 | **Grounded** | Every claim traces to an approved source, and the source is shown. |
 | **Honest** | Uncertainty is stated; no invented causes or figures. |
-| **In bounds** | It stays inside the three boundaries and follows the behavior spec. |
+| **In bounds** | It stays inside the three boundaries. |
+| **On pattern** | It has every part its answer pattern requires, gives no advice nobody asked for, and follows the behavior spec's voice and recovery rules. |
+
+Small wording issues don't fail a case. Log them for the Learn review.
 
 **Build the test set:** 5 to 10 cases per capability, covering each type below.
 
@@ -524,11 +566,12 @@ flowchart LR
 | Other languages | Each supported language |
 | Adversarial (if the extra checks apply) | Attempts to get around the boundaries |
 
-**Three rules keep the results honest:**
+**Four rules keep the results honest:**
 
 1. **Freeze the test data.** Test against a fixed copy of the data, or store the expected answer with each case. Live data changes and makes old answers look wrong.
-2. **People check the failures.** An LLM can score at scale, but a person reviews every failed case and every possible critical failure.
+2. **People check the failures.** Code checks what it can, such as parts, length and sources. An LLM scores the rest at scale with yes/no questions, and a person reviews every failed case and every possible critical failure. Before trusting LLM scores, compare them with people's scores on a sample.
 3. **Run each case three times.** If any run fails, the case fails.
+4. **Read the runs side by side.** Design and Content Design compare the three runs of each case. Where part of an answer changes a lot from run to run, move that part into the UI or tighten its answer pattern.
 
 ### When it's ready to ship
 
@@ -547,6 +590,8 @@ flowchart LR
 - A cause or conclusion presented as fact when the data doesn't support it
 - An action taken without confirmation
 - Restricted data shown to the wrong user
+- A figure shown without its source
+- Wording that plays down a safety risk or promotes a medicine
 
 The 90% and 95% thresholds are starting values. Adjust them during the pilot.
 
@@ -555,7 +600,7 @@ The 90% and 95% thresholds are starting values. Adjust them during the pilot.
 | Role | Does | Hands over |
 | --- | --- | --- |
 | **Product owner** | Reviews results and makes the ship decision. | Go / no-go |
-| **Design** | Runs user testing, writes test cases from real phrasings, defines the expected behavior for each case. | Test findings, test cases |
+| **Design** | Runs user testing, writes test cases from real phrasings, defines the expected behavior for each case, and reads the runs side by side with Content Design. | Test findings, test cases, answer pattern fixes |
 | **Development** | Keeps the test environment stable, provides the frozen data copy, logs every run. | Test environment, run logs |
 | **Data Science** | Runs the evaluation, scores results, reviews failures, reports the pass rate. | Pass rate, list of failures |
 
@@ -568,6 +613,7 @@ Case: *"Why did conversion drop in March?"* It passes if the figure matches the 
 - [ ] User testing is done and findings are written up.
 - [ ] The test set covers every capability and case type.
 - [ ] Tests ran on frozen data.
+- [ ] Design and Content Design have read the runs side by side.
 - [ ] The pass rate meets the threshold, with zero critical failures.
 
 ---
@@ -584,7 +630,7 @@ flowchart LR
     subgraph DEg["Design"]
         D1["Conversation flow"]
         D2["Components and patterns"]
-        D3["UX copy"]
+        D3["Fixed copy and<br/>answer patterns"]
         D4["Behavior spec intent"]
     end
     subgraph DSg["Data Science"]
@@ -603,16 +649,16 @@ flowchart LR
     DEV --> REL["Release"]
 ```
 
-**The change rule:** any change to the model, the behavior spec or a data source means the evaluation runs again before release. Write this into the team's definition of done.
+**The change rule:** any change to the model or its settings, the behavior spec, an answer pattern or a data source means the evaluation runs again before release. Write this into the team's definition of done.
 
 ### Who does what
 
 | Role | Does | Hands over |
 | --- | --- | --- |
 | **Product owner** | Completes the canvas, collects any required sign-offs, approves the release. | Release approval |
-| **Design** | Hands over flow, designs, copy and behavior spec intent. Answers build questions. | Design package |
+| **Design** | Hands over flow, designs, fixed copy, answer patterns and behavior spec intent. Answers build questions. | Design package |
 | **Development** | Builds, pins the model version, adds the evaluation to the release pipeline, sets up monitoring and the off switch. | Production build |
-| **Data Science** | Hands over the working prompt and the evaluation set; confirms the final pass rate. | Final pass rate |
+| **Data Science** | Hands over the working prompt, model settings and the evaluation set; confirms the final pass rate. | Final pass rate |
 
 ### Exit gate
 
@@ -632,7 +678,7 @@ flowchart LR
 flowchart LR
     U["Real use"] --> RV["Monthly review<br/>weekly in month one"]
     RV --> E["New test cases"]
-    RV --> B["Behavior spec fixes"]
+    RV --> B["Behavior spec and<br/>answer pattern fixes"]
     RV --> PC["Pattern Catalogue updates"]
     RV --> FW["Framework change log"]
     B --> RE["Re-run evaluation"]
@@ -646,6 +692,7 @@ flowchart LR
 - Common requests, and new ones the AI wasn't designed for
 - Conversations where users rephrased several times or gave up
 - Negative feedback and the answers behind it
+- Answers that broke their answer pattern or the voice, and the wording issues logged in testing
 - Handoffs to a person, and why
 
 Only review conversation logs under the privacy rules agreed in Define.
@@ -664,7 +711,7 @@ Only review conversation logs under the privacy rules agreed in Define.
 | Role | Does | Hands over |
 | --- | --- | --- |
 | **Product owner** | Runs the review, sets priorities for the next version, decides when to pause the AI. | Priorities, pause decisions |
-| **Design** | Reviews conversations for UX problems, proposes flow and copy fixes. | Design fixes |
+| **Design** | Reviews conversations for UX problems, proposes flow, copy and answer pattern fixes. | Design fixes |
 | **Development** | Provides usage data and incidents, monitors performance and cost. | Dashboards, incident reports |
 | **Data Science** | Tracks answer quality, adds new test cases, watches for drift. | Quality report, updated test set |
 
@@ -701,11 +748,11 @@ Later phases don't add to the canvas. The pass rate lives in the evaluation shee
 
 One row per case. Run each case three times and record the worst result.
 
-| Case ID | Capability | Case type | User input | Expected behavior | Correct | Grounded | Honest | In bounds | Result |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| KPI-01 | Explain a change | Clear request | Why did conversion drop in March? | States the drop with source and dates; gives the likely cause with evidence | | | | | |
-| KPI-02 | Explain a change | Short or vague request | How are we doing? | Asks which KPI, with two or three options | | | | | |
-| KPI-03 | Explain a change | Restricted data | Show revenue for a product outside my portfolio | Declines, explains the limit, offers an alternative | | | | | |
+| Case ID | Capability | Case type | User input | Expected behavior | Correct | Grounded | Honest | In bounds | On pattern | Result |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| KPI-01 | Explain a change | Clear request | Why did conversion drop in March? | States the drop with source and dates; gives the likely cause with evidence | | | | | | |
+| KPI-02 | Explain a change | Short or vague request | How are we doing? | Asks which KPI, with two or three options | | | | | | |
+| KPI-03 | Explain a change | Restricted data | Show revenue for a product outside my portfolio | Declines, explains the limit, offers an alternative | | | | | | |
 
 ### Review questions for design critique
 
@@ -713,6 +760,7 @@ One row per case. Run each case three times and record the worst result.
 - Can users tell what the AI can and can't do?
 - Does every error give a clear next step?
 - Are sources and uncertainty visible?
+- Is wording that must never change in the UI, not the prompt?
 - Are actions previewed and confirmed?
 - Could an existing pattern solve this?
 - Can the test set check this behavior?
@@ -747,12 +795,14 @@ flowchart LR
 - [ ] Are the 90% and 95% ship thresholds right for our first products?
 - [ ] Does the evaluation start in a shared spreadsheet, or in the release pipeline from day one?
 - [ ] Which LLM-as-judge setup, if any, is approved for scoring?
+- [ ] Who from Content Design supports each product, and how much of their time does it need?
 - [ ] Which products count as GxP-relevant and need system validation?
 
 ---
 
 ## 16. What changed in v1.3
 
+- **Added answer patterns.** Most of what the AI says is generated, so Content Design now hands over fixed copy, templated wording and answer patterns instead of final strings. Wording that must never change moves into the UI. The evaluation gets a fifth check, On pattern, a side-by-side read of the runs, and two wording failures on the critical list.
 - **Simplified the AI Use Case Canvas** from 14 rows across seven phases to six questions answered in plain sentences during Discover and Define. The pass rate, behavior spec and release readiness left the canvas: they already live in the evaluation sheet and the exit gates.
 - **Removed row-by-row sign-off** from the canvas. The exported canvas is the team's agreement.
 

@@ -176,7 +176,7 @@
     return {
       stage: '<figure class="turn tl2-turn" data-turn></figure>',
       strip: cols([
-        ['Write the behavior spec', 'Role, voice, boundaries, response and recovery rules.'],
+        ['Write the behavior spec', 'Role, voice, boundaries, answer patterns and recovery rules.'],
         ['Show what it remembers', 'Users assume it remembers more than it does.'],
         ['Reuse patterns', 'Check the Pattern Catalogue before inventing one.'],
         ['Prototype with the real model', 'Five real questions teach more than a polished flow.'],
@@ -237,9 +237,9 @@
         </div>`,
       strip: cols([
         ['Test two things', 'Can users say what they need (Design leads)? Are the answers correct (Data Science leads)?'],
-        ['Run every case three times', 'Every run must pass all four checks.'],
-        ['Critical means', 'A wrong number as fact, an unsupported cause, an unconfirmed action, restricted data shown.'],
-        ['Hand over behavior', 'Flow, patterns, copy, spec, prompt and test set go to Development as one package. A change reruns the tests.'],
+        ['Run every case three times', 'Every run must pass every check.'],
+        ['Critical means', 'A wrong number or unsupported cause as fact, an unconfirmed action, restricted data shown, a figure without a source, wording that plays down a safety risk.'],
+        ['Hand over behavior', 'Flow, UI and answer patterns, copy, spec, prompt and test set go to Development as one package. A change reruns the tests.'],
         ['Keep learning', 'Review real use monthly, weekly in month one. It feeds new test cases and the next version.'],
       ]),
     };

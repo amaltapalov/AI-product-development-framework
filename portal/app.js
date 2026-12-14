@@ -936,6 +936,7 @@
     esc, inline, plain, slugify, svg, store, tablesIn, roleOf, bySlug, CHAPTERS, ROLES, docTitle, version,
     sections, oneSentence, phaseByNum, ROLE_ICONS, TURN_SRC,
     current: () => bySlug[currentRoute().slug] || null,
+    refreshNav: watchScroll,
     registerView(slug, view) {
       VIEWS[slug] = view;
       if (currentRoute().slug === slug) { lastSlug = null; route(); }

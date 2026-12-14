@@ -858,7 +858,7 @@
     bar.dataset.root = 'bar';
     const privacy = document.createElement('p');
     privacy.className = 'ws-privacy';
-    privacy.innerHTML = '<b>Your work stays in your browser.</b> Project details, answers and notes are saved in this browser\'s local storage on this device. Nothing is sent to a server, and nobody else can see it. It won\'t appear in other browsers or on other devices, and clearing your browsing data deletes it. Use <b>Export</b> to download a backup.';
+    privacy.innerHTML = '<b>Your work stays in your browser.</b> Project details, answers and notes are saved in this browser\'s local storage on this device. The portal doesn\'t send them to a server, and nobody else can see them. They won\'t appear in other browsers or on other devices, and clearing your browsing data deletes them. Use <b>Export</b> to download a backup.';
     art.prepend(bar);
     art.prepend(privacy);
     art.querySelectorAll('.tool[data-tool]').forEach(m => {

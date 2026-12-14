@@ -10,14 +10,16 @@ Plain HTML, CSS and JavaScript: no framework, no npm, no build server.
 | `build.py` | Inlines the framework markdown into `template.html`, adds cache-busting hashes to local `.js` and `.css` links, and writes `index.html` |
 | `template.html` | Page shell (header, sidebar, footer) |
 | `styles.css` | All styling. xDS tokens (light and dark) are in the block at the top. |
-| `app.js` | Markdown rendering, chapters, routing, role tables, gate checklists, diagrams, search |
+| `app.js` | Markdown rendering, chapters, routing, role tables, gate checklists, search. Exposes `window.CADF` for the other scripts. |
+| `schemes.js` | Draws the framework's `mermaid` code blocks natively (no Mermaid library), plus the Home lifecycle loop and the conversation-turn diagram |
 | `workspace.js` | Fillable templates: AI Use Case Canvas, evaluation sheet, review questions, projects, export and import |
 | `tldr.js` | The TL;DR deck: the framework as a six-act story, one screen per act |
-| `motion.js` | Scroll motion: reveals, reading progress and hero parallax (GSAP + ScrollTrigger) |
+| `motion.js` | Hero entrance and reading progress (GSAP + ScrollTrigger), and mounts the `vendor/taste/` diagrams and scroll moments |
+| `consent.js` | Analytics consent banner and the footer's Privacy settings link. Loads Google Tag Manager only after the visitor allows it, and never starts it on `#/templates`. |
 | `index.html` | Generated output. Don't edit by hand. |
 | `og-image.png` | 1200x630 link-preview image named in the `og:image` and `twitter:image` tags. Rendered from `social/og-image.html` (see below). |
-| `fonts/` | *Optional.* Put the xDS `VoltaModernDisplay-55Roman/65Medium/75Bold.woff2` files here. Without them, text uses Arial. |
-| `vendor/` | Has `gsap.min.js` and `ScrollTrigger.min.js`. *Optional:* add `mermaid.esm.min.mjs` (Mermaid 11) and `mermaid-layout-elk.esm.min.mjs` to draw diagrams without internet access. |
+| `fonts/` | Geist and Geist Mono variable fonts (SIL Open Font License, see `Geist-OFL.txt`). Preloaded by `template.html`. |
+| `vendor/` | `gsap.min.js` and `ScrollTrigger.min.js` (with a jsDelivr fallback), and `taste/`: the hub diagram (`diagrams/`) and the phase path animation (`moments/`), loaded by `motion.js` as ES modules. |
 
 ## Update the content
 
@@ -50,9 +52,11 @@ Open `portal/index.html` in a browser, or serve the folder:
 python3 -m http.server 8123 --directory portal
 ```
 
+Browsers block ES module imports from `file://`, so without a server the `vendor/taste/` diagram and moment fall back to plain lists. Everything else works.
+
 ## Publish
 
-Upload `index.html`, `og-image.png`, `styles.css`, `app.js`, `schemes.js`, `workspace.js`, `tldr.js`, `motion.js` and `vendor/` (plus `fonts/` if you have it) to any static host: Azure Static Web Apps, an Azure Storage static website, SharePoint or a Teams website tab.
+Upload `index.html`, `og-image.png`, `styles.css`, `app.js`, `schemes.js`, `workspace.js`, `tldr.js`, `motion.js`, `consent.js`, `fonts/` and `vendor/` to any static host: Azure Static Web Apps, an Azure Storage static website, SharePoint or a Teams website tab.
 
 To re-render the link-preview image after editing `social/og-image.html` (macOS, run from `portal/`):
 
@@ -80,4 +84,5 @@ Diagrams are drawn by `schemes.js`, with no external library. If GSAP can't load
 - Scroll motion that respects the reduced-motion setting
 - Light and dark mode (follows the system setting, with a toggle)
 - Full-text search (press `/`)
+- Analytics (Google Tag Manager) only after the visitor allows it, never started on the Templates pages. "No thanks" is asked again after 3 days; Privacy settings in the footer changes the choice.
 - Responsive, keyboard accessible, print friendly

@@ -8,13 +8,13 @@ The repository has the framework itself (as Markdown) and an interactive web por
 
 | Path | Contents |
 | --- | --- |
-| `Conversational AI Design Framework v1.3.md` | The framework (Markdown source). The portal is built from this file. |
-| `Conversational AI Design Framework v1.2.md`, `v1.1.md` | Previous versions |
+| `markdowns/Conversational AI Design Framework v1.3.md` | The framework (Markdown source). The portal is built from this file. |
+| `markdowns/Conversational AI Design Framework v1.2.md`, `v1.1.md` | Previous versions |
 | `TLDR.md` | The framework in five short sections, for a 30-minute talk |
 | `DESIGN.md` | Reference for the xDS design system the portal is styled with |
 | [`portal/`](portal/) | Interactive reading portal in plain HTML, CSS and JavaScript. See [portal/README.md](portal/README.md). |
 | [`CONTEXT.md`](CONTEXT.md) | Briefing for AI agents and contributors: how the code fits together, conventions and gotchas |
-| `skills/` | Agent skills (copywriting). `.claude/skills/` also has the impeccable and taste-skill design skills. |
+| `.agents/skills/` | Agent skills: copywriting and code-review-and-quality. `.claude/skills/` has the impeccable and taste-skill design skills. |
 
 ## The framework at a glance
 
@@ -58,15 +58,16 @@ python3 -m http.server 8000 --directory portal
 
 Then open <http://localhost:8000/> in a browser. If port 8000 is already in use, pick another one (for example `8123`). Press `Ctrl+C` to stop the server.
 
-You can also open `portal/index.html` directly in a browser without a server.
+You can also open `portal/index.html` directly in a browser without a server. Browsers block ES module imports from `file://`, so the Home page role diagram and the phase path animation (from `portal/vendor/taste/`) fall back to plain lists. Use the server to see everything.
 
-### Optional assets
+### Assets
 
-- `portal/fonts/`: the xDS `VoltaModernDisplay` `.woff2` files. Without them, the portal uses Arial.
-- `portal/vendor/mermaid.esm.min.mjs` and `mermaid-layout-elk.esm.min.mjs`: Mermaid 11 and its ELK layout, for drawing diagrams offline. Without them, they load from the jsDelivr CDN.
+Everything the portal needs is committed. Nothing loads from a CDN unless a local file is missing.
 
-GSAP and ScrollTrigger (for scroll motion) are already in `portal/vendor/`.
+- `portal/fonts/`: the Geist and Geist Mono variable fonts (SIL Open Font License, see `Geist-OFL.txt`).
+- `portal/schemes.js`: draws the framework's `mermaid` code blocks natively. There's no Mermaid library.
+- `portal/vendor/`: GSAP and ScrollTrigger for scroll motion (falls back to the jsDelivr CDN with SRI hashes), and `taste/` for the Home page diagrams and scroll moments.
 
 ## Publish
 
-Upload `portal/index.html`, `og-image.png`, `styles.css`, `app.js`, `workspace.js`, `tldr.js`, `motion.js` and `vendor/` to any static host, along with `fonts/` if you have it. Azure Static Web Apps, an Azure Storage static website, SharePoint and a Teams website tab all work.
+Upload these files from `portal/` to any static host, keeping the folder structure: `index.html`, `og-image.png`, `styles.css`, `schemes.js`, `app.js`, `workspace.js`, `tldr.js`, `motion.js`, `consent.js`, `fonts/` and `vendor/`. Azure Static Web Apps, an Azure Storage static website, SharePoint and a Teams website tab all work.

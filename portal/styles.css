@@ -378,6 +378,19 @@ ul.tasks li:last-child { border-bottom: 0; }
 .site-footer { border-top: 1px solid var(--border); color: var(--muted-foreground); font-size: 12px; line-height: 16px; }
 .site-footer__inner { max-width: var(--wrap); margin: 0 auto; padding: 28px 24px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px 24px; }
 .site-footer a { color: var(--foreground); }
+.footer-link { padding: 0; border: 0; background: none; color: var(--foreground); font: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+
+/* ---------- Analytics consent (consent.js) ---------- */
+.consent { position: fixed; right: 24px; bottom: 24px; z-index: 55; width: min(400px, calc(100vw - 48px)); padding: 16px; border-radius: var(--radius-xl); background: var(--card); color: var(--foreground); box-shadow: 0 0 0 1px var(--hairline), var(--shadow-md); }
+.consent h2 { margin: 0 0 4px; font-size: 14px; line-height: 20px; font-weight: 700; }
+.consent p { margin: 0 0 12px; font-size: 13px; line-height: 18px; color: var(--muted-foreground); }
+.consent .btn-row { justify-content: flex-end; }
+/* While the banner is open, Back to top moves beside it (or waits, on narrow screens where the banner is full width). */
+body:has(.consent) .to-top { right: calc(24px + min(400px, 100vw - 48px) + 12px); }
+@media (max-width: 560px) {
+  .consent { right: 12px; bottom: 12px; width: calc(100vw - 24px); }
+  body:has(.consent) .to-top { visibility: hidden; }
+}
 
 /* ---------- Responsive ---------- */
 @media (max-width: 1280px) {
@@ -427,7 +440,7 @@ ul.tasks li:last-child { border-bottom: 0; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; scroll-behavior: auto !important; } }
 @media print {
-  .site-header, .sidebar, .pager, .site-footer, .to-top, .gate-progress button { display: none !important; }
+  .site-header, .sidebar, .pager, .site-footer, .to-top, .consent, .gate-progress button { display: none !important; }
 }
 
 /* ---------- Additions ---------- */

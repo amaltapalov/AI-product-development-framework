@@ -817,7 +817,7 @@
         cta = st.total ? 'Open the evaluation sheet' : 'Add test cases';
         return [href, desc, when, head, detail, cta];
       }
-      return [href, desc, '', '', '', `Open ${t.label}`];
+      return [href, desc, t.key === 'answer-pattern-card' ? 'Phase 4 · Design' : '', '', '', `Open ${t.label}`];
     };
     return `<ol class="tpl-ov">${tools.map(t => {
       const [href, desc, when, head, detail, cta] = item(t);

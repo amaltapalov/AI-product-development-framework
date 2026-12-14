@@ -68,7 +68,7 @@
       summary: 'Four rules every product follows, plus three questions that add checks only where needed.' },
     { slug: 'phases' },
     { slug: 'templates', group: 'Running it', title: 'Templates', match: [/^Templates/i],
-      summary: 'The AI Use Case Canvas, the evaluation sheet and design critique questions.' },
+      summary: 'The AI Use Case Canvas, the answer pattern card, the evaluation sheet and design critique questions.' },
     { slug: 'adoption', group: 'Running it', title: 'Adoption', match: [/^Adoption/i],
       summary: 'Align, pilot, review, refine, scale, and how we judge the framework itself.' },
     { slug: 'about', group: 'Running it', title: 'About this version', hidden: true, match: [/^Open questions/i, /^What changed/i, /^Sources/i],
@@ -173,8 +173,55 @@
   }
   const isMatrix = ({ head, body }) => head.filter(roleOf).length >= 3 && body.length > 2
     && body.every(r => r.some(v => SYMBOLS[v.trim()])) && body.every(r => /^\d\./.test(plain(r[0])));
+
+  /* Answer patterns (Phase 4): tables with these headers become visuals; the md stays a plain table. */
+  const PARTS = { fixed: 'Fixed', templated: 'Templated', generated: 'Generated' };
+  const headIs = (head, re) => re.test(head.map(plain).join(' | '));
+  const isKinds = ({ head }) => headIs(head, /^Answer kind \| Format \| User asks \| Example reply$/i);
+  const isDoDont = ({ head }) => headIs(head, /^Practice \| Don't \| Do$/i);
+  const slots = (s) => inline(s).replace(/\{([^}]+)\}/g, '<span class="ap-slot">$1</span>');
+  const keyTag = (k) => `<span class="ap-key ap-key--${k}">${PARTS[k]}</span>`;
+  const isKindTable = ({ head, body }) => /^kind$/i.test(plain(head[0])) && body.length === 3 && body.every(r => PARTS[plain(r[0]).toLowerCase()]);
+
+  // An example reply: <br> starts a new line, "• " a bullet, [Label] a button.
+  const replyHtml = (raw) => raw.split(/<br\s*\/?>/i).map(l => l.trim()).filter(Boolean).map(l =>
+    /^(\[[^\]]+\]\s*)+$/.test(l) ? `<span class="ap-btns">${[...l.matchAll(/\[([^\]]+)\]/g)].map(m => `<span class="ap-btn">${esc(m[1])}</span>`).join('')}</span>`
+      : /^•\s*/.test(l) ? `<span class="ap-li">${inline(l.replace(/^•\s*/, ''))}</span>`
+        : `<span class="ap-ln">${inline(l)}</span>`).join('');
+
+  function kindsHtml({ head, body }) {
+    return `<ul class="ap-kinds">${body.map(r => `<li class="ap-kind">
+      <h5>${inline(r[0])}<span><span class="visually-hidden">${inline(head[1])}: </span>${inline(r[1] || '')}</span></h5>
+      <div class="bubble bubble--user"><span class="visually-hidden">${inline(head[2])}: </span>${inline(r[2] || '')}</div>
+      <div class="bubble bubble--ai"><span class="visually-hidden">${inline(head[3])}: </span>${replyHtml(r[3] || '')}</div>
+    </li>`).join('')}</ul>`;
+  }
+
+  const xIcon = svg('<path d="M18 6 6 18M6 6l12 12"/>', 14, 2.4);
+  const okIcon = svg('<path d="M20 6 9 17l-5-5"/>', 14, 2.4);
+  function doDontHtml({ head, body }) {
+    return `<ul class="ap-dd">${body.map(r => `<li>
+      <h5>${inline(r[0])}</h5>
+      <div class="ap-dd__pair">
+        <div class="ap-dd__side ap-dd__side--dont"><span class="ap-dd__tag">${xIcon}${inline(head[1])}</span><p>${inline(r[1] || '')}</p></div>
+        <div class="ap-dd__side ap-dd__side--do"><span class="ap-dd__tag">${okIcon}${inline(head[2])}</span><p>${inline(r[2] || '')}</p></div>
+      </div>
+    </li>`).join('')}</ul>`;
+  }
+
+  // ```answer block: one reply, each line labelled by who writes its wording.
+  function answerHtml(src) {
+    const rows = src.split('\n').map(l => /^(\w+):\s*(.*)$/.exec(l.trim())).filter(Boolean).map(m => ({ k: m[1].toLowerCase(), t: m[2] }));
+    const user = rows.filter(r => r.k === 'user').map(r => `<div class="bubble bubble--user">${inline(r.t)}</div>`).join('');
+    const body = rows.filter(r => PARTS[r.k]).map(r => `<div class="ap-row ap-row--${r.k}"><span class="ap-row__text">${slots(r.t)}</span>${keyTag(r.k)}</div>`).join('');
+    return `<figure class="ap-ana">${user}<div class="bubble bubble--ai ap-ana__reply">${body}</div></figure>`;
+  }
+
   function tableHtml({ head, align = [], body }) {
     if (isMatrix({ head, body })) return matrixHtml({ head, body });
+    if (isKinds({ head })) return kindsHtml({ head, body });
+    if (isDoDont({ head })) return doDontHtml({ head, body });
+    const keyed = isKindTable({ head, body });
     const colRole = head.map(roleOf);
     const rowRoles = body.map(r => roleOf(r[0] || ''));
     const hasRows = rowRoles.some(Boolean);
@@ -183,7 +230,7 @@
     h += '</tr></thead><tbody>';
     body.forEach((r, ri) => {
       h += `<tr${rowRoles[ri] ? ` data-row-role="${rowRoles[ri]}"` : ''}>`;
-      head.forEach((_, i) => { h += `<td${align[i] ? ` class="${align[i]}"` : ''}${colRole[i] ? ` data-col-role="${colRole[i]}"` : ''}>${cellHtml(r[i] || '')}</td>`; });
+      head.forEach((_, i) => { h += `<td${align[i] ? ` class="${align[i]}"` : ''}${colRole[i] ? ` data-col-role="${colRole[i]}"` : ''}>${keyed && i === 0 ? keyTag(plain(r[0]).toLowerCase()) : cellHtml(r[i] || '')}</td>`; });
       h += '</tr>';
     });
     return h + '</tbody></table></div>';
@@ -266,7 +313,8 @@
         if (lang === 'mermaid') {
           const idx = DIAGRAMS.push(txt) - 1;
           out.push(`<figure class="diagram" data-diagram="${idx}"></figure>`);
-        } else out.push(`<pre><code>${esc(txt)}</code></pre>`);
+        } else if (lang === 'answer') out.push(answerHtml(txt));
+        else out.push(`<pre><code>${esc(txt)}</code></pre>`);
         continue;
       }
       let m;
@@ -375,7 +423,7 @@
 
   // Each Templates tool gets its own route (#/templates/<key>), in lifecycle order.
   const TPL_KEYS = { canvas: ['canvas', 'Canvas'], critique: ['review', 'Review questions'], eval: ['evaluation', 'Evaluation sheet'] };
-  const TPL_ORDER = ['canvas', 'review', 'evaluation'];
+  const TPL_ORDER = ['canvas', 'answer-pattern-card', 'review', 'evaluation'];
   const tplChapter = bySlug.templates || null;
   if (tplChapter) {
     const chunks = tplChapter.html.split(/(?=<h3 id=")/);

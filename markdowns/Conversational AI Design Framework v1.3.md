@@ -430,12 +430,31 @@ Most of what a conversational AI says is generated, so Content Design can't hand
 | Kind | Examples | Content Design hands over | Who controls it |
 | --- | --- | --- | --- |
 | Fixed | AI disclosure, prompt starters, errors, empty states, buttons | The exact wording | The UI |
-| Templated | "Likely drivers", the source line, evidence labels, action confirmations | Labels and wording around slots | The UI shows the wording; the model fills the slots |
+| Templated | The source line, evidence labels, action confirmations | Labels and wording around slots | The UI shows the wording; the model fills the slots |
 | Generated | Explanations, summaries, clarifications | An answer pattern | The model, checked by the evaluation |
+
+The three kinds in one answer. Words in `{braces}` are slots the model fills.
+
+```answer
+user: Why did conversion drop in March?
+generated: Conversion fell from 4.1% to 3.4% in March. The likely driver is the checkout change on 6 March: the drop starts that day and only affects mobile.
+templated: Source: {KPI data source}, {1–31 March}
+fixed: AI-generated. Check important numbers before you share them.
+```
 
 **Generate less.** Wording that must never change, such as a confidence label, a legal line or a source, belongs in the UI, not the prompt. For answers that repeat and carry risk, the model returns separate parts and the UI shows them with Content Design's wording. Sources come from the retrieval system, so the model can't invent one. Keep free text for conversational turns.
 
 **One pattern per kind of answer.** Most products need five to seven kinds: a fact, an explanation, a comparison, a summary, a clarification, a refusal, a confirmation. Write one answer pattern for each kind and reuse it across capabilities. Voice and tone are written once in the behavior spec, not repeated in each pattern. Answer patterns live in the Pattern Catalogue.
+
+| Answer kind | Format | User asks | Example reply |
+| --- | --- | --- | --- |
+| Fact | One line | What was conversion in March? | Conversion was 3.4% in March. |
+| Explanation | Short paragraph | Why did active users grow in Q2? | Active users grew 12% in Q2. The likely driver is the new onboarding flow, launched on 2 April. It also lifted sign-ups. |
+| Comparison | Verdict and short list | Compare this quarter with last quarter | Revenue is up 8%, but conversion is down 0.3 points.<br>• Revenue: $1.2M to $1.3M<br>• Conversion: 3.7% to 3.4% |
+| Summary | Headline and up to three bullets | Summarize my KPIs for March | Three KPIs moved in March.<br>• Conversion fell to 3.4%<br>• Active users grew 12%<br>• Revenue stayed flat |
+| Clarification | A question with options | How are we doing? | Which do you want to look at?<br>[Active users] [Conversion] [Revenue] |
+| Refusal | The limit, then an alternative | Show me the competitor's numbers | I only have our internal KPIs, so I can't show competitor numbers.<br>[Compare with internal benchmarks] |
+| Confirmation | A question with buttons | Send this report to my team | Send "March KPI review" to 6 people in Growth? You can't undo this.<br>[Send] [Cancel] |
 
 Each answer pattern states:
 
@@ -451,11 +470,23 @@ Keep bad examples in the test set, not in the prompt. In the prompt, they can te
 
 **Who owns what.** Design and Content Design own the answer patterns and their checks. Data Science owns the prompt and the model settings, and can change them freely as long as the checks pass. The evaluation decides.
 
-### Also design
+#### Best practices
 
-- **First run:** three to five prompt starters that cover the main capabilities, plus one key limit stated up front.
-- **Accessibility:** screen readers announce new messages and streaming states; everything works with a keyboard and with zoom; every chart has a text summary.
-- **Language:** decide which languages are supported and say so on first run.
+| Practice | Don't | Do |
+| --- | --- | --- |
+| Answer first | Great question! Conversion is one of our key metrics. Looking at March… | Conversion fell from 4.1% to 3.4% in March. |
+| Show how sure it is with labels, not hedges | It might possibly be the checkout change, but it's hard to say. | The likely driver is the checkout change. Partial evidence. |
+| Set limits in numbers | Pattern: "Keep the answer brief." | Pattern: "One line, then one to three drivers." |
+
+#### What Content Design hands over
+
+| Deliverable | What's in it | Who uses it |
+| --- | --- | --- |
+| Fixed copy sheet | Every fixed string with an ID, where it shows and its character limit | Development |
+| Templated wording spec | Labels with named slots, and what shows when a slot is empty | Development, Data Science |
+| Answer pattern cards | One card per kind of answer, from the template in section 13 | Data Science |
+| Terminology list | Terms to use and avoid; KPI and product names exactly as users see them | Everyone |
+| Test phrasings | Real user phrasings and bad answers for the test set | Data Science |
 
 **Prototype with the real model early.** A rough prototype tested on five real questions teaches you more than a polished Figma flow.
 
@@ -744,6 +775,21 @@ Six questions, answered together in Discover and Define. Plain sentences are eno
 
 Later phases don't add to the canvas. The pass rate lives in the evaluation sheet; the behavior spec and release readiness are checked in the Design and Deliver exit gates.
 
+### Answer pattern card
+
+One card per kind of answer, written by Design and Content Design in Phase 4. Cards live in the Pattern Catalogue.
+
+| Field | What to write | Example |
+| --- | --- | --- |
+| Name | The kind of answer | Explain a change |
+| Used by | The capabilities that give this kind of answer | Explain a KPI change; Compare two periods |
+| Format | The default shape | Short paragraph with a list of drivers |
+| The model writes | Its parts, in order, with limits in numbers | One-line answer; one to three likely drivers with evidence; source IDs; one follow-up |
+| The UI adds | Fixed and templated wording around the parts | "Likely drivers"; "Strong evidence"; "Source: name, date range" |
+| Short version | What to give when the user asks for less, or when there's no data | The one-line answer only |
+| Examples | Three good answers on three different topics | Conversion in March; active users in Q2; revenue by region |
+| Checks | Every must and must not, scored yes or no | Must name a source; must not state a driver as certain |
+
 ### Evaluation sheet
 
 One row per case. Run each case three times and record the worst result.
@@ -802,7 +848,7 @@ flowchart LR
 
 ## 16. What changed in v1.3
 
-- **Added answer patterns.** Most of what the AI says is generated, so Content Design now hands over fixed copy, templated wording and answer patterns instead of final strings. Wording that must never change moves into the UI. The evaluation gets a fifth check, On pattern, a side-by-side read of the runs, and two wording failures on the critical list.
+- **Added answer patterns.** Most of what the AI says is generated, so Content Design now hands over fixed copy, templated wording and answer patterns instead of final strings. Wording that must never change moves into the UI. The evaluation gets a fifth check, On pattern, a side-by-side read of the runs, and two wording failures on the critical list. Phase 4 shows answer kinds with examples and what Content Design hands over; the templates add an answer pattern card.
 - **Simplified the AI Use Case Canvas** from 14 rows across seven phases to six questions answered in plain sentences during Discover and Define. The pass rate, behavior spec and release readiness left the canvas: they already live in the evaluation sheet and the exit gates.
 - **Removed row-by-row sign-off** from the canvas. The exported canvas is the team's agreement.
 

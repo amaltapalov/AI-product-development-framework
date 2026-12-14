@@ -1085,3 +1085,62 @@ a.sch-node:hover { box-shadow: 0 0 0 1px var(--foreground), var(--shadow-md); tr
   .hl-label a { padding: 2px; gap: 4px; }
 }
 @media (prefers-reduced-motion: reduce) { .btn:hover { transform: none; } }
+
+/* ---------- Answer patterns (Phase 4) ---------- */
+/* Part colours: chart palette 3 and 4, never brand orange (DESIGN.md 2.3, 2.4). */
+:root { --ap-fixed: var(--neutral-500); --ap-templated: #795ae7; --ap-generated: #568af7; }
+.dark { --ap-fixed: var(--neutral-400); --ap-templated: #b8a8f0; --ap-generated: #a8c8fa; }
+.article h5 { margin: 0; font-size: 15px; line-height: 22px; font-weight: 600; letter-spacing: -0.01em; }
+.ap-slot { display: inline-block; padding: 0 5px; border-radius: 4px; background: color-mix(in srgb, var(--ap-templated) 16%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ap-templated) 45%, transparent); }
+
+/* Colour key: the same three tints mark the Kind table and the example answer */
+.ap-key { display: inline-block; padding: 1px 9px; border-radius: var(--radius-pill); font-size: 13px; line-height: 20px; font-weight: 600; white-space: nowrap; color: var(--foreground); }
+.ap-key--fixed { background: color-mix(in srgb, var(--ap-fixed) 24%, transparent); }
+.ap-key--templated { background: color-mix(in srgb, var(--ap-templated) 16%, transparent); outline: 1px dashed var(--ap-templated); outline-offset: -1px; }
+.ap-key--generated { background: color-mix(in srgb, var(--ap-generated) 22%, transparent); }
+
+/* One example answer: each line is tinted by who writes it */
+.ap-ana { display: grid; gap: 12px; margin: 8px 0 28px; padding: 20px; border-radius: var(--radius-xl); background: var(--section); box-shadow: 0 0 0 1px var(--hairline); }
+.ap-ana .bubble--user { justify-self: end; }
+.ap-ana__reply { max-width: 100%; display: grid; gap: 6px; padding: 10px; }
+.ap-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 16px; align-items: center; padding: 8px 12px; border-radius: var(--radius-md); border-left: 3px solid; }
+.ap-row--fixed { border-color: var(--ap-fixed); background: color-mix(in srgb, var(--ap-fixed) 14%, transparent); }
+.ap-row--fixed .ap-row__text { font-size: 13px; color: var(--muted-foreground); }
+.ap-row--templated { border-left-style: dashed; border-color: var(--ap-templated); background: color-mix(in srgb, var(--ap-templated) 9%, transparent); }
+.ap-row--generated { border-color: var(--ap-generated); background: color-mix(in srgb, var(--ap-generated) 12%, transparent); }
+
+/* Answer kinds gallery */
+.article .ap-kinds, .article .ap-dd { margin: 8px 0 28px; padding: 0; list-style: none; }
+.ap-kinds { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+.article .ap-kinds > li { margin: 0; }
+.ap-kind { display: grid; align-content: start; gap: 8px; padding: 14px; border-radius: var(--radius-xl); background: var(--section); box-shadow: 0 0 0 1px var(--hairline); }
+.ap-kind h5 { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.ap-kind h5 > span { font: var(--mono-label); letter-spacing: .06em; text-transform: uppercase; color: var(--muted-foreground); text-align: right; }
+.ap-kind .bubble { font-size: 13px; line-height: 18px; padding: 8px 12px; }
+.ap-kind .bubble--user { justify-self: end; }
+.ap-kind .bubble--ai { display: grid; gap: 4px; }
+.ap-li { display: block; padding-left: 14px; position: relative; }
+.ap-li::before { content: ""; position: absolute; left: 3px; top: 8px; width: 4px; height: 4px; border-radius: 50%; background: var(--muted-foreground); }
+.ap-btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+.ap-btn { display: inline-flex; align-items: center; height: 26px; padding: 0 10px; border-radius: var(--radius-sm); box-shadow: inset 0 0 0 1px var(--border); font-weight: 600; }
+
+/* Do and don't pairs */
+.ap-dd { display: grid; gap: 16px; }
+.article .ap-dd > li { margin: 0; }
+.ap-dd h5 { margin-bottom: 6px; }
+.ap-dd__pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.ap-dd__side { padding: 12px 14px; border-radius: var(--radius); font-size: 14px; line-height: 20px; box-shadow: inset 0 0 0 1px var(--hairline); }
+.article .ap-dd__side p { margin: 4px 0 0; }
+.ap-dd__side--dont { background: color-mix(in srgb, var(--error) 22%, var(--card)); }
+.ap-dd__side--do { background: color-mix(in srgb, var(--success) 26%, var(--card)); }
+.ap-dd__side--dont p { color: var(--muted-foreground); }
+.ap-dd__tag { display: inline-flex; align-items: center; gap: 4px; font: var(--mono-label); letter-spacing: .06em; text-transform: uppercase; }
+.ap-dd__side--dont .ap-dd__tag { color: var(--error-foreground); }
+.ap-dd__side--do .ap-dd__tag { color: var(--success-foreground); }
+
+@container (max-width: 640px) {
+  .ap-dd__pair { grid-template-columns: 1fr; }
+  .ap-row { grid-template-columns: 1fr; gap: 4px; }
+  .ap-ana { padding: 12px; }
+  .ap-kinds { grid-template-columns: 1fr; }
+}

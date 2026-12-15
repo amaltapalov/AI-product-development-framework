@@ -175,13 +175,13 @@
     && body.every(r => r.some(v => SYMBOLS[v.trim()])) && body.every(r => /^\d\./.test(plain(r[0])));
 
   /* Answer patterns (Phase 4): tables with these headers become visuals; the md stays a plain table. */
-  const PARTS = { fixed: 'Fixed', templated: 'Templated', generated: 'Generated' };
+  const PARTS = { fixed: 'Fixed', templated: 'Templated', sourced: 'Sourced', generated: 'Generated' };
   const headIs = (head, re) => re.test(head.map(plain).join(' | '));
   const isKinds = ({ head }) => headIs(head, /^Answer kind \| Format \| User asks \| Example reply$/i);
   const isDoDont = ({ head }) => headIs(head, /^Practice \| Don't \| Do$/i);
   const slots = (s) => inline(s).replace(/\{([^}]+)\}/g, '<span class="ap-slot">$1</span>');
   const keyTag = (k) => `<span class="ap-key ap-key--${k}">${PARTS[k]}</span>`;
-  const isKindTable = ({ head, body }) => /^kind$/i.test(plain(head[0])) && body.length === 3 && body.every(r => PARTS[plain(r[0]).toLowerCase()]);
+  const isKindTable = ({ head, body }) => /^kind$/i.test(plain(head[0])) && body.length >= 3 && body.every(r => PARTS[plain(r[0]).toLowerCase()]);
 
   // An example reply: <br> starts a new line, "• " a bullet, [Label] a button.
   const replyHtml = (raw) => raw.split(/<br\s*\/?>/i).map(l => l.trim()).filter(Boolean).map(l =>

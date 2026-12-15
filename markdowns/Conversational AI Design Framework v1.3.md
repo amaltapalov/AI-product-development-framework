@@ -355,6 +355,8 @@ Each row needs a written response before you leave this phase.
 | A multi-step action fails partway | Stop, show what was done and what wasn't, offer retry, undo or a person. |
 | A person is needed | Hand off with the conversation history, so the user doesn't repeat themselves. |
 
+Write each response in four parts: what happened, why in the user's terms, what was kept or changed, and one way forward. For example: *"The KPI data source isn't responding, so I can't load March. Your question is saved. Try again in a few minutes, or open the dashboard."*
+
 ### Decide what the AI remembers
 
 ```mermaid
@@ -425,12 +427,13 @@ flowchart LR
 
 ### Answer patterns
 
-Most of what a conversational AI says is generated, so Content Design can't hand over final wording for it. Split the text into three kinds and hand each one over differently.
+Most of what a conversational AI says is generated, so Content Design can't hand over final wording for it. Split the text into four kinds and hand each one over differently.
 
 | Kind | Examples | Content Design hands over | Who controls it |
 | --- | --- | --- | --- |
 | Fixed | AI disclosure, prompt starters, errors, empty states, buttons | The exact wording | The UI |
 | Templated | The source line, evidence labels, action confirmations | Labels and wording around slots | The UI shows the wording; the model fills the slots |
+| Sourced | Quoted policy, figures and records from a business system | Its label and where it shows; never new wording | The source system. The text is shown exactly as stored, never rewritten by the model. |
 | Generated | Explanations, summaries, clarifications | An answer pattern | The model, checked by the evaluation |
 
 The three kinds in one answer. Words in `{braces}` are slots the model fills.
@@ -443,6 +446,30 @@ fixed: AI-generated. Check important numbers before you share them.
 ```
 
 **Generate less.** Wording that must never change, such as a confidence label, a legal line or a source, belongs in the UI, not the prompt. For answers that repeat and carry risk, the model returns separate parts and the UI shows them with Content Design's wording. Sources come from the retrieval system, so the model can't invent one. Keep free text for conversational turns.
+
+**One layout for every answer.** Every answer uses the same parts in the same order, so people learn one way to read answers and teams build one set of components. Only the body changes from one kind of answer to the next.
+
+| Part | When it shows | Kind of text |
+| --- | --- | --- |
+| 1. Basis label | Always | Fixed: one label from a closed set, saying what the answer is based on |
+| 2. Lead | Always | Generated: the answer itself, in one or two sentences |
+| 3. Body | Always | Sourced, generated or templated, depending on the kind of answer |
+| 4. Applies to | When the answer depends on country, site, role or date | Templated |
+| 5. Sources | When the answer is based on sources | Templated, from the retrieval system, with the last-updated date |
+| 6. Next steps | When there's something to do next | Templated: at most one primary action, three in all |
+| 7. Disclaimer | When the basis label needs one | Fixed: one short line per label, with the full text under "Details" |
+| 8. Feedback | Always, except during an outage | Fixed: "Helpful?" or the question the task already asks, such as "Is it fixed?" |
+
+The model writes the lead and sometimes the body. Everything else is fixed, templated or sourced.
+
+**Rules every answer follows:**
+
+- **Answer first.** The lead makes sense without the body. On a phone it's often all people read.
+- **One block, one basis.** Sourced and generated text never share a block. A mixed answer stacks blocks, each with its own label.
+- **At most three blocks** and one primary action. Anything more goes behind "Show more".
+- **Limits in numbers.** A lead has up to two sentences, a summary up to three points, steps up to five.
+- **Sourced text is never reworded.** "Shorter" only shortens the generated text around it.
+- **Created content ends with a check.** A draft isn't based on sources, so it always offers to check it against them.
 
 **One pattern per kind of answer.** Most products need five to seven kinds: a fact, an explanation, a comparison, a summary, a clarification, a refusal, a confirmation. Write one answer pattern for each kind and reuse it across capabilities. Voice and tone are written once in the behavior spec, not repeated in each pattern. Answer patterns live in the Pattern Catalogue.
 
@@ -463,6 +490,7 @@ Each answer pattern states:
 - **Short version:** what to give when the user asks for less
 - **Examples:** three good answers on different topics, so the model learns the shape, not the content
 - **Checks:** every "must" and "must not", written so the evaluation can score it
+- **Feedback reasons:** two to four reasons shown when someone answers "No" to "Helpful?", each tied to a check (section 12)
 
 Keep bad examples in the test set, not in the prompt. In the prompt, they can teach the model the very thing you want to avoid.
 
@@ -483,10 +511,13 @@ Keep bad examples in the test set, not in the prompt. In the prompt, they can te
 | Deliverable | What's in it | Who uses it |
 | --- | --- | --- |
 | Fixed copy sheet | Every fixed string with an ID, where it shows and its character limit | Development |
+| Basis labels | The closed set of labels, what each one means, and its disclaimer line | Development, Legal |
 | Templated wording spec | Labels with named slots, and what shows when a slot is empty | Development, Data Science |
 | Answer pattern cards | One card per kind of answer, from the template in section 13 | Data Science |
 | Terminology list | Terms to use and avoid; KPI and product names exactly as users see them | Everyone |
 | Test phrasings | Real user phrasings and bad answers for the test set | Data Science |
+
+The **Content Design guide** has the basis labels, a starter set of answer shapes, copy formulas for errors, actions and safety messages, and feedback reasons, each with examples.
 
 **Prototype with the real model early.** A rough prototype tested on five real questions teaches you more than a polished Figma flow.
 
@@ -600,7 +631,7 @@ Small wording issues don't fail a case. Log them for the Learn review.
 **Four rules keep the results honest:**
 
 1. **Freeze the test data.** Test against a fixed copy of the data, or store the expected answer with each case. Live data changes and makes old answers look wrong.
-2. **People check the failures.** Code checks what it can, such as parts, length and sources. An LLM scores the rest at scale with yes/no questions, and a person reviews every failed case and every possible critical failure. Before trusting LLM scores, compare them with people's scores on a sample.
+2. **People check the failures.** Code checks what it can, such as parts, length, sources, and whether sourced text matches its source exactly. An LLM scores the rest at scale with yes/no questions, and a person reviews every failed case and every possible critical failure. Before trusting LLM scores, compare them with people's scores on a sample.
 3. **Run each case three times.** If any run fails, the case fails.
 4. **Read the runs side by side.** Design and Content Design compare the three runs of each case. Where part of an answer changes a lot from run to run, move that part into the UI or tighten its answer pattern.
 
@@ -623,6 +654,7 @@ flowchart LR
 - Restricted data shown to the wrong user
 - A figure shown without its source
 - Wording that plays down a safety risk or promotes a medicine
+- Quoted policy or system data that doesn't match its source
 
 The 90% and 95% thresholds are starting values. Adjust them during the pilot.
 
@@ -727,6 +759,18 @@ flowchart LR
 - Handoffs to a person, and why
 
 Only review conversation logs under the privacy rules agreed in Define.
+
+**Use the same words in feedback and testing.** When someone answers "No" to "Helpful?", the reasons they can pick map to the evaluation checks, so each one reaches the role that can fix it.
+
+| Feedback reason | Check | Goes to |
+| --- | --- | --- |
+| Not accurate; wrong details filled in | Correct | Data Science |
+| Sources don't support it; looks outdated | Grounded | The source owner |
+| Too long; hard to understand; too many questions | On pattern | Design and Content Design |
+| I expected it to do this | In bounds | The Product owner, as a new request |
+| My data looks wrong | None: the record itself is wrong | The data owner |
+
+When a fix ships, tell the people who reported it.
 
 ### Act right away when
 
@@ -842,13 +886,15 @@ flowchart LR
 - [ ] Does the evaluation start in a shared spreadsheet, or in the release pipeline from day one?
 - [ ] Which LLM-as-judge setup, if any, is approved for scoring?
 - [ ] Who from Content Design supports each product, and how much of their time does it need?
+- [ ] When another system's agent answers inside our product, who owns its wording?
+- [ ] Can a short disclaimer on each answer, with the full text under "Details", replace one fixed disclaimer block? (Legal)
 - [ ] Which products count as GxP-relevant and need system validation?
 
 ---
 
 ## 16. What changed in v1.3
 
-- **Added answer patterns.** Most of what the AI says is generated, so Content Design now hands over fixed copy, templated wording and answer patterns instead of final strings. Wording that must never change moves into the UI. The evaluation gets a fifth check, On pattern, a side-by-side read of the runs, and two wording failures on the critical list. Phase 4 shows answer kinds with examples and what Content Design hands over; the templates add an answer pattern card.
+- **Added answer patterns.** Most of what the AI says is generated, so Content Design now hands over fixed copy, templated wording and answer patterns instead of final strings. Wording that must never change moves into the UI. The evaluation gets a fifth check, On pattern, a side-by-side read of the runs, and two wording failures on the critical list. Phase 4 shows answer kinds with examples and what Content Design hands over; the templates add an answer pattern card. A fourth kind of text, Sourced, covers quoted policy and system data shown exactly as stored. Every answer follows one eight-part layout and six rules, feedback reasons map to the evaluation checks, and a separate Content Design guide holds labels, shapes and copy formulas.
 - **Simplified the AI Use Case Canvas** from 14 rows across seven phases to six questions answered in plain sentences during Discover and Define. The pass rate, behavior spec and release readiness left the canvas: they already live in the evaluation sheet and the exit gates.
 - **Removed row-by-row sign-off** from the canvas. The exported canvas is the team's agreement.
 

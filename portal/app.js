@@ -184,11 +184,14 @@
   const isKindTable = ({ head, body }) => /^kind$/i.test(plain(head[0])) && body.length >= 3 && body.every(r => PARTS[plain(r[0]).toLowerCase()]);
   const isPartsTable = ({ head }) => headIs(head, /^# \| Part \| Shows \| Text \| What it holds$/i);
 
-  // An example reply: <br> starts a new line, "• " a bullet, [Label] a button.
-  const replyHtml = (raw) => raw.split(/<br\s*\/?>/i).map(l => l.trim()).filter(Boolean).map(l =>
-    /^(\[[^\]]+\]\s*)+$/.test(l) ? `<span class="ap-btns">${[...l.matchAll(/\[([^\]]+)\]/g)].map(m => `<span class="ap-btn">${esc(m[1])}</span>`).join('')}</span>`
-      : /^•\s*/.test(l) ? `<span class="ap-li">${inline(l.replace(/^•\s*/, ''))}</span>`
-        : `<span class="ap-ln">${inline(l)}</span>`).join('');
+  // An example reply: <br> starts a new line, "• " a bullet, [Label] a button (alone or after text on the line).
+  const btnsHtml = (s, fmt) => `<span class="ap-btns">${[...s.matchAll(/\[([^\]]+)\]/g)].map(m => `<span class="ap-btn">${fmt(m[1])}</span>`).join('')}</span>`;
+  const replyHtml = (raw, fmt = inline) => raw.split(/<br\s*\/?>/i).map(l => l.trim()).filter(Boolean).map(l => {
+    if (/^(\[[^\]]+\]\s*)+$/.test(l)) return btnsHtml(l, fmt);
+    if (/^•\s*/.test(l)) return `<span class="ap-li">${fmt(l.replace(/^•\s*/, ''))}</span>`;
+    const m = /^(.*?\S)\s+((?:\[[^\]]+\]\s*)+)$/.exec(l);
+    return m ? `<span class="ap-ln ap-ln--btns">${fmt(m[1])}${btnsHtml(m[2], fmt)}</span>` : `<span class="ap-ln">${fmt(l)}</span>`;
+  }).join('');
 
   function kindsHtml({ head, body }) {
     return `<ul class="ap-kinds">${body.map(r => `<li class="ap-kind">
@@ -216,6 +219,45 @@
     const user = rows.filter(r => r.k === 'user').map(r => `<div class="bubble bubble--user">${inline(r.t)}</div>`).join('');
     const body = rows.filter(r => PARTS[r.k]).map(r => `<div class="ap-row ap-row--${r.k}"><span class="ap-row__text">${slots(r.t)}</span>${keyTag(r.k)}</div>`).join('');
     return `<figure class="ap-ana">${user}<div class="bubble bubble--ai ap-ana__reply">${body}</div></figure>`;
+  }
+
+  // ```examples block: one annotated answer per tab. Answer lines read "Part | Pattern | kind: text".
+  const ANSWER_PARTS = ['basis label', 'lead', 'body', 'applies to', 'sources', 'next steps', 'disclaimer', 'feedback'];
+  let exSeq = 0;
+  function examplesHtml(src) {
+    const tabs = [];
+    for (const l of src.split('\n').map(s => s.trim()).filter(Boolean)) {
+      let m;
+      if ((m = /^tab:\s*(.+)$/i.exec(l))) tabs.push({ name: m[1], pattern: '', note: '', user: '', rows: [] });
+      else if (!tabs.length) continue;
+      else if ((m = /^(pattern|note|user):\s*(.*)$/i.exec(l))) tabs[tabs.length - 1][m[1].toLowerCase()] = m[2];
+      else if ((m = /^([^|]+)\|([^|]+)\|\s*(\w+):\s?(.*)$/.exec(l)) && PARTS[m[3].toLowerCase()])
+        tabs[tabs.length - 1].rows.push({ part: m[1].trim(), pat: m[2].trim(), k: m[3].toLowerCase(), t: m[4] });
+    }
+    const id = 'ex' + (++exSeq);
+    // The answer reads as a finished chat reply; slots show filled, marked only by a dotted underline.
+    const filled = (s) => inline(s).replace(/\{([^}]+)\}/g, '<span class="cx-slot">$1</span>');
+    const partNum = (r) => ANSWER_PARTS.indexOf(r.part.toLowerCase()) + 1;
+    const part = (r, j) => `<div class="cx__part cx__part--${slugify(r.part)}" data-i="${j}" data-n="${partNum(r) || ''}">${replyHtml(r.t, filled)}</div>`;
+    // Notes are placed level with their parts by layoutCx(); leaders are drawn in the SVG.
+    const note = (r, j) => `<div class="cx__note" data-i="${j}">
+        <span class="cx__head"><span class="cx__num">${partNum(r) || '•'}</span>${esc(r.part)}</span>
+        <span class="cx__meta"><span class="cx__kind cx__kind--${r.k}">${PARTS[r.k]}</span> · ${esc(r.pat)}</span></div>`;
+    const reply = (rows, ask) => `<div class="cx" role="group" aria-label="Example reply with notes">
+        ${ask ? `<div class="bubble bubble--user cx__ask">${inline(ask)}</div>` : ''}
+        <div class="cx__reply">${rows.map(part).join('')}</div>
+        <div class="cx__notes">${rows.map(note).join('')}</div>
+        <svg class="cx__lines" aria-hidden="true"></svg></div>`;
+    const list = tabs.map((t, i) => `<button type="button" role="tab" class="chip" id="${id}-t${i}" aria-controls="${id}-p${i}" aria-selected="${i === 0}" tabindex="${i ? -1 : 0}">${esc(t.name)}</button>`).join('');
+    const panels = tabs.map((t, i) => {
+      const gen = t.rows.filter(r => r.k === 'generated').length;
+      return `<div class="ap-ex__panel" role="tabpanel" id="${id}-p${i}" aria-labelledby="${id}-t${i}"${i ? ' hidden' : ''}>
+        <p class="ap-ex__note">${t.pattern ? `<span class="ap-ex__pat">${esc(t.pattern)}</span>` : ''}${inline(t.note)}</p>
+        ${reply(t.rows, t.user)}
+        <p class="ap-ex__count">${gen ? `The model writes ${gen} of ${t.rows.length} parts.` : 'The model writes none of this answer.'}</p>
+      </div>`;
+    }).join('');
+    return `<figure class="ap-ana ap-ex"><div class="chat-demo__tabs ap-ex__tabs" role="tablist" aria-label="Example answers">${list}</div>${panels}</figure>`;
   }
 
   function tableHtml({ head, align = [], body }) {
@@ -317,6 +359,7 @@
           const idx = DIAGRAMS.push(txt) - 1;
           out.push(`<figure class="diagram" data-diagram="${idx}"></figure>`);
         } else if (lang === 'answer') out.push(answerHtml(txt));
+        else if (lang === 'examples') out.push(examplesHtml(txt));
         else out.push(`<pre><code>${esc(txt)}</code></pre>`);
         continue;
       }
@@ -768,6 +811,61 @@
     heads.forEach(h => observer.observe(h));
     setActive(heads[0].id);
   }
+
+  /* Example answer tabs (```examples blocks): click, or arrow keys / Home / End */
+  function selectTab(tab, focus) {
+    tab.parentElement.querySelectorAll('[role="tab"]').forEach(t => {
+      const on = t === tab;
+      t.setAttribute('aria-selected', String(on));
+      t.tabIndex = on ? 0 : -1;
+      document.getElementById(t.getAttribute('aria-controls')).hidden = !on;
+    });
+    if (focus) tab.focus();
+  }
+  $main.addEventListener('click', (e) => { const t = e.target.closest('.ap-ex [role="tab"]'); if (t) selectTab(t); });
+  $main.addEventListener('keydown', (e) => {
+    const t = e.target.closest('.ap-ex [role="tab"]');
+    if (!t) return;
+    const tabs = [...t.parentElement.querySelectorAll('[role="tab"]')], i = tabs.indexOf(t);
+    const j = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: tabs.length - 1 }[e.key];
+    if (j === undefined) return;
+    e.preventDefault();
+    selectTab(tabs[(j + tabs.length) % tabs.length], true);
+  });
+  // Pointing at a part or its note lights up both ends of the leader.
+  const hotPair = (e, on) => {
+    const el = e.target.closest('.cx [data-i]');
+    if (el) el.closest('.cx').querySelectorAll(`[data-i="${el.dataset.i}"]`).forEach(x => x.classList.toggle('is-hot', on));
+  };
+  $main.addEventListener('mouseover', (e) => hotPair(e, true));
+  $main.addEventListener('mouseout', (e) => hotPair(e, false));
+
+  // Each note sits level with its part, or just below the note above it; a dotted elbow joins them.
+  function layoutCx(cx) {
+    const reply = cx.querySelector('.cx__reply'), col = cx.querySelector('.cx__notes'), svg = cx.querySelector('.cx__lines');
+    const parts = [...reply.children], notes = [...col.children];
+    if (!cx.offsetWidth) return;
+    if (getComputedStyle(cx).getPropertyValue('--cx-mode').trim() === 'stack') {
+      notes.forEach(n => { n.style.top = ''; });
+      col.style.height = ''; svg.innerHTML = '';
+      return;
+    }
+    const box = cx.getBoundingClientRect(), rx = reply.getBoundingClientRect().right - box.left;
+    const colBox = col.getBoundingClientRect(), nx = colBox.left - box.left, ct = colBox.top - box.top;
+    let next = ct, lines = '';
+    notes.forEach((n, i) => {
+      const y = Math.round(parts[i].getBoundingClientRect().top - box.top) + 11;
+      const top = Math.max(y - 11, next);
+      n.style.top = (top - ct) + 'px';
+      next = top + n.offsetHeight + 8;
+      // Stub out, slant to the note, stub in. Parts and notes keep one order, so leaders never cross.
+      lines += `<path data-i="${i}" d="M${rx + 4} ${y}H${rx + 10}L${nx - 14} ${top + 11}H${nx - 6}"/><circle data-i="${i}" cx="${rx}" cy="${y}" r="2.5"/>`;
+    });
+    col.style.height = (next - ct) + 'px';
+    svg.innerHTML = lines;
+  }
+  const cxObserver = 'ResizeObserver' in window ? new ResizeObserver(es => es.forEach(e => layoutCx(e.target))) : null;
+  document.addEventListener('cadf:render', () => $main.querySelectorAll('.cx').forEach(cx => cxObserver ? cxObserver.observe(cx) : layoutCx(cx)));
 
   /* Gate checklists */
   function refreshAfterCheck() {

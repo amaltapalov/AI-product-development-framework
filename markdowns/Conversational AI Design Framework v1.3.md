@@ -483,6 +483,88 @@ The model writes the lead and sometimes the body. Everything else is fixed, temp
 | Refusal | The limit, then an alternative | Show me the competitor's numbers | I only have our internal KPIs, so I can't show competitor numbers.<br>[Compare with internal benchmarks] |
 | Confirmation | A question with buttons | Send this report to my team | Send "March KPI review" to 6 people in Growth? You can't undo this.<br>[Send] [Cancel] |
 
+**Example answers, part by part.** Each tab shows one finished reply as the user sees it. The notes beside it name each part, the pattern it comes from and what kind of text it is. Dotted underlines mark slots: words the system fills in.
+
+```examples
+tab: Fact
+pattern: Response · text
+note: One number, straight from the KPI system. The model writes only the lead.
+user: What was conversion in March?
+Basis label | Trust · uncertainty | fixed: From KPI dashboard
+Lead | Response · text | generated: Conversion was 3.4% in March.
+Sources | Trust · sources | templated: Source: {KPI dashboard}, updated {1 April}
+Disclaimer | Trust · AI disclosure | fixed: Live data from the system shown. Please check it before acting.
+Feedback | Follow-up · feedback | fixed: Helpful? [Yes] [No]
+
+tab: Explanation
+pattern: Response · summary
+note: The lead names the likely driver and the body gives the evidence. Both are generated, so the evaluation checks both.
+user: Why did conversion drop in March?
+Basis label | Trust · uncertainty | fixed: Summary of company sources
+Lead | Response · text | generated: Conversion fell from 4.1% to 3.4% in March. The likely driver is the checkout change on 6 March.
+Body | Response · summary | generated: • The drop starts on 6 March<br>• Only mobile is affected<br>• Desktop conversion held at 4.0%
+Sources | Trust · sources | templated: Sources: {KPI dashboard}, {Release notes: checkout v2}
+Next steps | Follow-up · suggestions | templated: [Compare mobile and desktop] [Show the checkout funnel]
+Disclaimer | Trust · AI disclosure | fixed: AI-generated. Check important numbers before you share them.
+Feedback | Follow-up · feedback | fixed: Helpful? [Yes] [No]
+
+tab: Comparison
+pattern: Response · table
+note: The verdict comes first. The figures are sourced from the KPI system, so the model can't change them.
+user: Compare this quarter with last quarter
+Basis label | Trust · uncertainty | fixed: From KPI dashboard
+Lead | Response · text | generated: Revenue is up 8%, but conversion is down 0.3 points.
+Body | Response · table | sourced: • Revenue: $1.2M → $1.3M<br>• Conversion: 3.7% → 3.4%
+Applies to | Trust · limits | templated: Applies to: {Q2 2026} vs {Q1 2026} · {All regions}
+Sources | Trust · sources | templated: Source: {KPI dashboard}, updated {1 July}
+Disclaimer | Trust · AI disclosure | fixed: Live data from the system shown. Please check it before acting.
+Feedback | Follow-up · feedback | fixed: Helpful? [Yes] [No]
+
+tab: Clarification
+pattern: Recovery · clarify
+note: A question, not an answer, so it has no basis label, sources or feedback. The options come from the KPI list, not the model.
+user: How are we doing?
+Lead | Recovery · clarify | generated: Which do you want to look at?
+Next steps | Follow-up · suggestions | templated: [{Active users}] [{Conversion}] [{Revenue}]
+
+tab: Refusal
+pattern: Recovery · out of scope
+note: The limit, then what it can do instead. No basis label, because the answer isn't based on anything.
+user: Show me the competitor's numbers
+Lead | Recovery · out of scope | generated: I only have our internal KPIs, so I can't show competitor numbers.
+Next steps | Follow-up · suggestions | templated: [Compare with internal benchmarks]
+Feedback | Follow-up · feedback | fixed: Helpful? [Yes] [No]
+
+tab: Confirmation
+pattern: Action · preview, confirm
+note: The card shows exactly what will happen and the button names the action. No feedback question: whether it was sent is the outcome.
+user: Send this report to my team
+Basis label | Trust · uncertainty | fixed: Action in email
+Lead | Action · preview | templated: Send "{March KPI review}" to {6 people in Growth}? You can't undo this.
+Body | Action · preview | templated: To: {Growth team (6)}<br>Attachment: {March KPI review.pdf}
+Next steps | Action · confirm | fixed: [Send report] [Cancel]
+Disclaimer | Trust · AI disclosure | fixed: Prepared by AI. The assistant only acts after you confirm.
+
+tab: Error
+pattern: Recovery · error
+note: Name the system, say what was kept, then give two ways forward. No feedback during an outage.
+user: Show me conversion by country
+Basis label | Trust · uncertainty | fixed: Known issue
+Lead | Recovery · error | templated: {KPI dashboard} isn't responding right now. Your question is saved.
+Next steps | Recovery · error | templated: [Try again] [Open {KPI dashboard}]
+
+tab: Draft
+pattern: Response · artifact
+note: New content that isn't based on sources, so it gets the lowest-reliance label and always offers a check.
+user: Draft a March update for the leadership team
+Basis label | Trust · uncertainty | fixed: Created by AI
+Lead | Response · text | generated: Here's a draft you can edit.
+Body | Response · artifact | generated: **March in brief.** Conversion fell to 3.4%, likely because of the checkout change on 6 March. Active users grew 12% and revenue stayed flat.
+Next steps | Follow-up · refine | templated: [Check against KPI data] [Make it shorter] [Copy]
+Disclaimer | Trust · AI disclosure | fixed: Created by AI and not based on company sources. Review before you use it.
+Feedback | Follow-up · feedback | fixed: Helpful? [Yes] [No]
+```
+
 Each answer pattern states:
 
 - **Used by:** the capabilities that give this kind of answer

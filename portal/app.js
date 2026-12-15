@@ -182,6 +182,7 @@
   const slots = (s) => inline(s).replace(/\{([^}]+)\}/g, '<span class="ap-slot">$1</span>');
   const keyTag = (k) => `<span class="ap-key ap-key--${k}">${PARTS[k]}</span>`;
   const isKindTable = ({ head, body }) => /^kind$/i.test(plain(head[0])) && body.length >= 3 && body.every(r => PARTS[plain(r[0]).toLowerCase()]);
+  const isPartsTable = ({ head }) => headIs(head, /^# \| Part \| Shows \| Text \| What it holds$/i);
 
   // An example reply: <br> starts a new line, "• " a bullet, [Label] a button.
   const replyHtml = (raw) => raw.split(/<br\s*\/?>/i).map(l => l.trim()).filter(Boolean).map(l =>
@@ -221,16 +222,18 @@
     if (isMatrix({ head, body })) return matrixHtml({ head, body });
     if (isKinds({ head })) return kindsHtml({ head, body });
     if (isDoDont({ head })) return doDontHtml({ head, body });
-    const keyed = isKindTable({ head, body });
+    const parts = isPartsTable({ head });
+    const keyCol = isKindTable({ head, body }) ? 0 : parts ? 3 : -1;
     const colRole = head.map(roleOf);
     const rowRoles = body.map(r => roleOf(r[0] || ''));
     const hasRows = rowRoles.some(Boolean);
-    let h = `<div class="table-wrap"><table${hasRows ? ' class="has-role-rows"' : ''}><thead><tr>`;
+    const cls = [hasRows && 'has-role-rows', parts && 'ap-parts'].filter(Boolean).join(' ');
+    let h = `<div class="table-wrap"><table${cls ? ` class="${cls}"` : ''}><thead><tr>`;
     head.forEach((c, i) => { h += `<th scope="col"${align[i] ? ` class="${align[i]}"` : ''}${colRole[i] ? ` data-col-role="${colRole[i]}"` : ''}>${inline(c)}</th>`; });
     h += '</tr></thead><tbody>';
     body.forEach((r, ri) => {
       h += `<tr${rowRoles[ri] ? ` data-row-role="${rowRoles[ri]}"` : ''}>`;
-      head.forEach((_, i) => { h += `<td${align[i] ? ` class="${align[i]}"` : ''}${colRole[i] ? ` data-col-role="${colRole[i]}"` : ''}>${keyed && i === 0 ? keyTag(plain(r[0]).toLowerCase()) : cellHtml(r[i] || '')}</td>`; });
+      head.forEach((_, i) => { h += `<td${align[i] ? ` class="${align[i]}"` : ''}${colRole[i] ? ` data-col-role="${colRole[i]}"` : ''}>${i === keyCol && PARTS[plain(r[i] || '').toLowerCase()] ? keyTag(plain(r[i]).toLowerCase()) : cellHtml(r[i] || '')}</td>`; });
       h += '</tr>';
     });
     return h + '</tbody></table></div>';

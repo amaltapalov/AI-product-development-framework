@@ -1100,6 +1100,12 @@ a.sch-node:hover { box-shadow: 0 0 0 1px var(--foreground), var(--shadow-md); tr
 .ap-key--sourced { background: color-mix(in srgb, var(--ap-sourced) 22%, transparent); box-shadow: inset 3px 0 0 var(--ap-sourced); }
 .ap-key--generated { background: color-mix(in srgb, var(--ap-generated) 22%, transparent); }
 
+/* Answer parts table: number, part and text type stay on one line; only the prose columns wrap */
+.article .ap-parts td:nth-child(1) { width: 1%; padding-right: 0; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+.article .ap-parts td:nth-child(2) { white-space: nowrap; font-weight: 500; }
+.article .ap-parts td:nth-child(3) { width: 28%; color: var(--muted-foreground); }
+.article .ap-parts td:nth-child(4) { white-space: nowrap; color: var(--muted-foreground); }
+
 /* One example answer: each line is tinted by who writes it */
 .ap-ana { display: grid; gap: 12px; margin: 8px 0 28px; padding: 20px; border-radius: var(--radius-xl); background: var(--section); box-shadow: 0 0 0 1px var(--hairline); }
 .ap-ana .bubble--user { justify-self: end; }

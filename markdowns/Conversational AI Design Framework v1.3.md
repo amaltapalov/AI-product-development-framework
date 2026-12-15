@@ -449,16 +449,16 @@ fixed: AI-generated. Check important numbers before you share them.
 
 **One layout for every answer.** Every answer uses the same parts in the same order, so people learn one way to read answers and teams build one set of components. Only the body changes from one kind of answer to the next.
 
-| Part | When it shows | Kind of text |
-| --- | --- | --- |
-| 1. Basis label | Always | Fixed: one label from a closed set, saying what the answer is based on |
-| 2. Lead | Always | Generated: the answer itself, in one or two sentences |
-| 3. Body | Always | Sourced, generated or templated, depending on the kind of answer |
-| 4. Applies to | When the answer depends on country, site, role or date | Templated |
-| 5. Sources | When the answer is based on sources | Templated, from the retrieval system, with the last-updated date |
-| 6. Next steps | When there's something to do next | Templated: at most one primary action, three in all |
-| 7. Disclaimer | When the basis label needs one | Fixed: one short line per label, with the full text under "Details" |
-| 8. Feedback | Always, except during an outage | Fixed: "Helpful?" or the question the task already asks, such as "Is it fixed?" |
+| # | Part | Shows | Text | What it holds |
+| --- | --- | --- | --- | --- |
+| 1 | Basis label | Always | Fixed | One label from a closed set |
+| 2 | Lead | Always | Generated | The answer itself, in one or two sentences |
+| 3 | Body | Always | Mixed | Depends on the kind of answer |
+| 4 | Applies to | If it depends on country, site, role or date | Templated | The country, site, role or date it applies to |
+| 5 | Sources | If there are sources | Templated | Retrieved links, with the last-updated date |
+| 6 | Next steps | If there's something to do | Templated | At most one primary action, three in all |
+| 7 | Disclaimer | If the label needs one | Fixed | One line per label; full text in "Details" |
+| 8 | Feedback | Always, except during an outage | Fixed | "Helpful?", or the task's own question, such as "Is it fixed?" |
 
 The model writes the lead and sometimes the body. Everything else is fixed, templated or sourced.
 
